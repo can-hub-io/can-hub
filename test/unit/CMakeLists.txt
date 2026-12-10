@@ -278,6 +278,43 @@ add_unit_test(test_tcp_server_transport
 )
 target_link_libraries(test_tcp_server_transport PRIVATE port_mocks)
 
+add_unit_test(test_quic_server_transport
+    SOURCES
+        platform/test_quic_server_transport.cpp
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_server_transport.c
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_client_transport.c
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_server_security.c
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_client_security.c
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_connection.c
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_control_channel.c
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_datagram_backlog.c
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_egress.c
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_udp_gso.c
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_udp_endpoint.c
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_reliable_streams.c
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_retry.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_defaults.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_identity.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_identity_ed25519.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_peer_certificate.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_ed25519.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_aead.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_aes_armv8.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/pin_store.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/durable_file.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/pinned_server_verifier.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/host_resolver.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/listen_endpoint.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/message_framer.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/log.c
+        ${ROOT_SRC_DIR}/platform/linux/clock/clock.c
+        ${ROOT_SRC_DIR}/shared/slot_index.c
+        ${ROOT_SRC_DIR}/protocol/message_header.c
+        ${ROOT_SRC_DIR}/protocol/wire.c
+        ${ROOT_SRC_DIR}/protocol/error_message.c
+)
+target_link_libraries(test_quic_server_transport PRIVATE ngtcp2_static ngtcp2_crypto_picotls_minicrypto picotls monocypher port_mocks Threads::Threads)
+
 add_unit_test(test_tcp_keepalive
     SOURCES
         platform/test_tcp_keepalive.cpp

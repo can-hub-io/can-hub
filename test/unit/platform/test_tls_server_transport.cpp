@@ -379,6 +379,6 @@ static void encodeMessage(uint8_t type, uint8_t *message)
 static void keepLogsOffSockets(void)
 {
     if (fcntl(STDERR_FILENO, F_GETFD) < 0) {
-        std::freopen(NULL_DEVICE, "w", stderr);
+        open(NULL_DEVICE, O_WRONLY | O_CLOEXEC);
     }
 }

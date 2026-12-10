@@ -19,6 +19,7 @@ include(${ROOT_DIR}/cmake/picotls.cmake)
 include(${ROOT_DIR}/cmake/monocypher.cmake)
 
 include(FetchContent)
+include(${ROOT_DIR}/cmake/ngtcp2.cmake)
 FetchContent_Declare(sqlite3
     URL https://sqlite.org/2026/sqlite-amalgamation-3530200.zip
     URL_HASH SHA256=8a310d0a16c7a90cacd4c884e70faa51c902afed2a89f63aaa0126ab83558a32

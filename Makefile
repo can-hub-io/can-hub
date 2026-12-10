@@ -92,6 +92,7 @@ deb-debug:
 test:
 	$(CMAKE) -B $(_BUILD_TEST) test/ \
 	         -G $(GENERATOR) \
+	         -DCMAKE_BUILD_TYPE=Debug \
 	         -DCMAKE_TOOLCHAIN_FILE=$(abspath cmake/toolchain-x86_64.cmake) \
 	         -DCMAKE_C_FLAGS="$(_SANITIZERS)" \
 	         -DCMAKE_CXX_FLAGS="$(_SANITIZERS)" \
