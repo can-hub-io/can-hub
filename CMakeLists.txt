@@ -90,6 +90,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
         src/platform/linux/shared/connect_url.c
         src/platform/linux/shared/message_framer.c
         src/platform/linux/shared/pin_store.c
+        src/platform/windows/shared/durable_file.c
         src/platform/linux/shared/pinned_server_verifier.c
         src/platform/linux/shared/tls_defaults.c
         src/platform/linux/shared/tls_peer_certificate.c
@@ -204,6 +205,7 @@ set(AGENT_SOURCES
     src/platform/linux/shared/epoll_registry.c
     src/platform/linux/shared/host_resolver.c
     src/platform/linux/shared/pin_store.c
+    src/platform/linux/shared/durable_file.c
     src/platform/linux/shared/pinned_server_verifier.c
     src/platform/linux/shared/tls_defaults.c
     src/platform/linux/shared/tls_identity.c
@@ -257,6 +259,7 @@ set(HUB_SOURCES
     src/platform/linux/shared/descriptor_limit.c
     src/platform/linux/shared/listen_endpoint.c
     src/platform/linux/shared/pin_store.c
+    src/platform/linux/shared/durable_file.c
     src/platform/linux/shared/tls_defaults.c
     src/platform/linux/shared/tls_identity.c
     src/platform/linux/shared/tls_identity_ed25519.c
@@ -312,6 +315,7 @@ set(CLIENT_ATTACH_SOURCES
 
 set(CLIENT_TLS_SOURCES
     src/platform/linux/shared/pin_store.c
+    src/platform/linux/shared/durable_file.c
     src/platform/linux/shared/pinned_server_verifier.c
     src/platform/linux/shared/tls_defaults.c
     src/platform/linux/shared/tls_identity.c
