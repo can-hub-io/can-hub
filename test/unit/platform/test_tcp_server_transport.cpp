@@ -2,16 +2,17 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
 
 #include <cstring>
-#include <string>
 
 extern "C" {
 #include "platform/linux/tcp/tcp_server_transport.h"
 #include "protocol/message_header.h"
+#include "hub_transport_events_recorder.h"
 }
 
 #define LOOPBACK "127.0.0.1"
@@ -25,28 +26,11 @@ extern "C" {
 #define RECEIVE_BUFFER_SIZE 65536
 #define CLIENTS_MAX 4
 
-typedef struct {
-    uint32_t connected;
-    uint32_t disconnected;
-    uint32_t controls;
-    uint32_t frames;
-    uint32_t writable;
-    uint32_t last_peer_id;
-    uint32_t disconnected_peer_id;
-    uint8_t last_transport;
-    bool last_local;
-    bool last_had_origin;
-    std::string origins[CLIENTS_MAX];
-    std::string origin_hosts[CLIENTS_MAX];
-    uint8_t last_control_type;
-} RecordedEvents;
-
 static TcpServerTransport transport;
 static HubTransportPort *port;
-static RecordedEvents recorded;
+static HubTransportEventsRecorder recorded;
 static int32_t clients[CLIENTS_MAX];
 static uint32_t client_count;
-static std::string listen_origin_prefix;
 static uint32_t first_peer_id;
 static uint32_t second_peer_id;
 static bool sent;
@@ -68,12 +52,6 @@ static void sendControlToPeer(void);
 static void fillPeerBacklog(void);
 static void drainClientAndFlush(void);
 static void writeMessage(int32_t fd, uint8_t type);
-static HubTransportEvents recordingEvents(void);
-static void onConnected(void *context, uint32_t peer_id, const HubPeerConnectInfo *info, uint64_t now_us);
-static void onDisconnected(void *context, uint32_t peer_id, uint64_t now_us);
-static void onControl(void *context, uint32_t peer_id, const uint8_t *data, size_t size, uint64_t now_us);
-static bool onFrame(void *context, uint32_t peer_id, const uint8_t *data, size_t size);
-static void onWritable(void *context, uint32_t peer_id);
 
 describe("TcpServerTransport over tcp", []() {
     beforeEach([]() {
@@ -90,9 +68,9 @@ describe("TcpServerTransport over tcp", []() {
         expect(recorded.connected).toBe((uint32_t)2);
         expect(recorded.last_transport).toBe((uint8_t)kPEER_TRANSPORT_TCP);
         expect(recorded.last_local).toBe(false);
-        expect(recorded.origins[0].rfind(listen_origin_prefix, 0)).toBe((size_t)0);
-        expect(recorded.origins[1].rfind(listen_origin_prefix, 0)).toBe((size_t)0);
-        expect(recorded.origin_hosts[1]).toBe(std::string(LOOPBACK));
+        expect(strncmp(recorded.origins[0], LOOPBACK ":", strlen(LOOPBACK ":"))).toBe(0);
+        expect(strncmp(recorded.origins[1], LOOPBACK ":", strlen(LOOPBACK ":"))).toBe(0);
+        expect((const char *)recorded.origin_hosts[1]).toBe(LOOPBACK);
     });
 
     it("hands a control message and a frame to the core by type", []() {
@@ -178,20 +156,21 @@ describe("TcpServerTransport over unix", []() {
 
 static void startTcp(void)
 {
-    HubTransportEvents events = recordingEvents();
+    HubTransportEvents events;
 
-    recorded = RecordedEvents();
+    HubTransportEventsRecorder_Reset(&recorded);
+    events = HubTransportEventsRecorder_Events(&recorded);
     client_count = 0;
     TcpServerTransport_Init(&transport, LOOPBACK, EPHEMERAL_PORT, PEER_ID_BASE, &events);
     port = TcpServerTransport_Port(&transport);
-    listen_origin_prefix = std::string(LOOPBACK) + ":";
 }
 
 static void startUnix(void)
 {
-    HubTransportEvents events = recordingEvents();
+    HubTransportEvents events;
 
-    recorded = RecordedEvents();
+    HubTransportEventsRecorder_Reset(&recorded);
+    events = HubTransportEventsRecorder_Events(&recorded);
     client_count = 0;
     TcpServerTransport_InitUnix(&transport, UNIX_SOCKET_PATH, UNIX_SOCKET_MODE, PEER_ID_BASE, &events);
     port = TcpServerTransport_Port(&transport);
@@ -230,11 +209,13 @@ static int32_t connectTcp(void)
 {
     struct sockaddr_in address;
     int32_t fd = socket(AF_INET, SOCK_STREAM, 0);
+    int32_t nodelay = 1;
 
     memset(&address, 0, sizeof(address));
     address.sin_family = AF_INET;
     address.sin_port = htons(listenPort());
     inet_pton(AF_INET, LOOPBACK, &address.sin_addr);
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
     connect(fd, (struct sockaddr *)&address, sizeof(address));
     return fd;
 }
@@ -335,72 +316,4 @@ static void writeMessage(int32_t fd, uint8_t type)
     memset(message, 0, sizeof(message));
     MessageHeader_Encode(&header, message, sizeof(message));
     send(fd, message, sizeof(message), 0);
-}
-
-static HubTransportEvents recordingEvents(void)
-{
-    HubTransportEvents events;
-
-    events.context = &recorded;
-    events.on_peer_connected = onConnected;
-    events.on_peer_disconnected = onDisconnected;
-    events.on_peer_control = onControl;
-    events.on_peer_frame = onFrame;
-    events.on_peer_writable = onWritable;
-    return events;
-}
-
-static void onConnected(void *context, uint32_t peer_id, const HubPeerConnectInfo *info, uint64_t now_us)
-{
-    RecordedEvents *events = (RecordedEvents *)context;
-
-    (void)now_us;
-    if (events->connected < CLIENTS_MAX && info->origin != NULL) {
-        events->origins[events->connected] = info->origin;
-        events->origin_hosts[events->connected] = info->origin_host;
-    }
-    events->connected++;
-    events->last_peer_id = peer_id;
-    events->last_transport = info->transport_kind;
-    events->last_local = info->local;
-    events->last_had_origin = info->origin != NULL;
-}
-
-static void onDisconnected(void *context, uint32_t peer_id, uint64_t now_us)
-{
-    RecordedEvents *events = (RecordedEvents *)context;
-
-    (void)now_us;
-    events->disconnected++;
-    events->disconnected_peer_id = peer_id;
-}
-
-static void onControl(void *context, uint32_t peer_id, const uint8_t *data, size_t size, uint64_t now_us)
-{
-    RecordedEvents *events = (RecordedEvents *)context;
-
-    (void)peer_id;
-    (void)size;
-    (void)now_us;
-    events->controls++;
-    events->last_control_type = data[0];
-}
-
-static bool onFrame(void *context, uint32_t peer_id, const uint8_t *data, size_t size)
-{
-    RecordedEvents *events = (RecordedEvents *)context;
-
-    (void)peer_id;
-    (void)data;
-    (void)size;
-    events->frames++;
-    return true;
-}
-
-static void onWritable(void *context, uint32_t peer_id)
-{
-    RecordedEvents *events = (RecordedEvents *)context;
-
-    (void)peer_id;
-    events->writable++;
 }

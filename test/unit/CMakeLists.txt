@@ -276,6 +276,7 @@ add_unit_test(test_tcp_server_transport
         ${ROOT_SRC_DIR}/protocol/message_header.c
         ${ROOT_SRC_DIR}/protocol/wire.c
 )
+target_link_libraries(test_tcp_server_transport PRIVATE port_mocks)
 
 add_unit_test(test_tcp_keepalive
     SOURCES
@@ -355,6 +356,35 @@ add_unit_test(test_tls_channel
         ${ROOT_SRC_DIR}/protocol/wire.c
 )
 target_link_libraries(test_tls_channel PRIVATE picotls monocypher)
+
+add_unit_test(test_tls_server_transport
+    SOURCES
+        platform/test_tls_server_transport.cpp
+        ${ROOT_SRC_DIR}/platform/linux/tls/tls_server_transport.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/accept_reserve.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/listen_endpoint.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tcp_keepalive.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/log.c
+        ${ROOT_SRC_DIR}/platform/linux/clock/clock.c
+        ${ROOT_SRC_DIR}/shared/slot_index.c
+        ${ROOT_SRC_DIR}/platform/linux/tls/tls_channel.c
+        ${ROOT_SRC_DIR}/platform/linux/tls/tls_client_security.c
+        ${ROOT_SRC_DIR}/platform/linux/tls/tls_server_security.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/pin_store.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/durable_file.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/pinned_server_verifier.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_defaults.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_identity.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_identity_ed25519.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_peer_certificate.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_ed25519.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_aead.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_aes_armv8.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/message_framer.c
+        ${ROOT_SRC_DIR}/protocol/message_header.c
+        ${ROOT_SRC_DIR}/protocol/wire.c
+)
+target_link_libraries(test_tls_server_transport PRIVATE picotls monocypher port_mocks)
 
 add_unit_test(test_identity_database
     SOURCES
