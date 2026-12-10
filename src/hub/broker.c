@@ -395,6 +395,9 @@ static void onPeerConnected(void *context, uint32_t peer_id, const HubPeerConnec
     }
 
     peer = PeerDirectory_Allocate(&self->directory, peer_id);
+    if (peer == NULL) {
+        return;
+    }
     peer->local = info->local;
     peer->transport_kind = info->transport_kind;
     peer->connected_at_us = now_us;

@@ -4,7 +4,7 @@ extern "C" {
 #include "hub/domain/frame_routes.h"
 }
 
-#define FIRST_CLIENT_PEER 200
+#define FIRST_CLIENT_PEER 201
 #define CLIENTS_PAST_PEER_COUNT (PEER_DIRECTORY_MAX / CLIENT_SESSION_BINDINGS_MAX + 1)
 
 static InterfaceRegistry registry;
