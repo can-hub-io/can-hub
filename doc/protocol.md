@@ -335,7 +335,9 @@ CONFIGURE_REPLY. An admin may always configure. A client needs an `rwa` grant
 on the interface; clients on transports with no fingerprint (unix socket,
 plain tcp) are trusted, as for writes. The agent applies the change through
 its CAN port (SocketCAN: rtnetlink, needs CAP_NET_ADMIN). If the agent
-disconnects before replying the requester gets status agent unreachable.
+disconnects before replying, or does not reply within 5 s, the requester gets
+status agent unreachable and a later reply is dropped. The hub holds at most 16
+configures in flight; past that it answers agent unreachable at once.
 
 ADMIN_STATUS (total 4)
 empty payload

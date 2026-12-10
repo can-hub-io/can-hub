@@ -121,6 +121,7 @@ static bool rememberPendingIfconfig(Broker *self, uint32_t requester_peer_id, co
 static bool takePendingIfconfig(Broker *self, uint32_t agent_peer_id, uint32_t request_id, PendingIfconfig *taken);
 static void learnFdFromSettings(Broker *self, uint32_t interface_id, const InterfaceSettings *settings);
 static void releasePendingIfconfig(Broker *self, uint32_t peer_id);
+static void expirePendingIfconfigs(Broker *self, uint64_t now_us);
 static uint8_t configureStatus(uint8_t agent_status);
 static void replyConfigure(Broker *self, HubPeer *peer, uint8_t status);
 static bool peerCanConfigure(Broker *self, const HubPeer *peer, const InterfaceEntry *entry);
@@ -324,6 +325,7 @@ void Broker_Tick(Broker *self, uint64_t now_us)
     uint16_t i;
 
     self->now_us = now_us;
+    expirePendingIfconfigs(self, now_us);
 
     for(i=PeerDirectory_Count(&self->directory); i>0; i--) {
         peer = PeerDirectory_LiveAt(&self->directory, (uint16_t)(i - 1));
@@ -2026,6 +2028,7 @@ static bool rememberPendingIfconfig(Broker *self, uint32_t requester_peer_id, co
         self->pending_ifconfig[i].agent_peer_id = entry->agent_peer_id;
         self->pending_ifconfig[i].interface_id = entry->interface_id;
         self->pending_ifconfig[i].request_id = self->next_ifconfig_request_id;
+        self->pending_ifconfig[i].forwarded_at_us = self->now_us;
         *request_id = self->next_ifconfig_request_id;
         return true;
     }
@@ -2085,6 +2088,25 @@ static void releasePendingIfconfig(Broker *self, uint32_t peer_id)
             self->pending_ifconfig[i].in_use = false;
         } else if (self->pending_ifconfig[i].requester_peer_id == peer_id) {
             self->pending_ifconfig[i].in_use = false;
+        }
+    }
+}
+
+static void expirePendingIfconfigs(Broker *self, uint64_t now_us)
+{
+    PendingIfconfig *pending;
+    HubPeer *requester;
+    uint8_t i;
+
+    for(i=0; i<BROKER_PENDING_IFCONFIG_MAX; i++) {
+        pending = &self->pending_ifconfig[i];
+        if (!pending->in_use || now_us - pending->forwarded_at_us < BROKER_IFCONFIG_REPLY_TIMEOUT_US) {
+            continue;
+        }
+        pending->in_use = false;
+        requester = PeerDirectory_Find(&self->directory, pending->requester_peer_id);
+        if (requester != NULL) {
+            replyConfigure(self, requester, CONFIGURE_STATUS_AGENT_UNREACHABLE);
         }
     }
 }

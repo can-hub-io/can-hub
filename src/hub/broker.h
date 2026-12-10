@@ -17,6 +17,7 @@
 #include "protocol/register_message.h"
 
 #define BROKER_PENDING_IFCONFIG_MAX 16
+#define BROKER_IFCONFIG_REPLY_TIMEOUT_US 5000000
 
 /*
  * Broker: mediates between agents and clients. Admits peers, keeps the
@@ -38,6 +39,7 @@ typedef struct {
     uint32_t agent_peer_id;
     uint32_t interface_id;
     uint32_t request_id;
+    uint64_t forwarded_at_us;
 } PendingIfconfig;
 
 typedef struct {
