@@ -300,7 +300,15 @@ class BenchKeywords:
 
     @keyword("Open ${count} Silent TCP Connections From ${server} To ${host} Port ${port}")
     def open_silent_connections(self, count, server, host, port, timeout=15):
-        return SilentConnections.open(server, host, int(port), int(count), float(timeout))
+        return SilentConnections.open(server, f"{host}:{port}", int(count), float(timeout))
+
+    @keyword("Open ${count} Silent Unix Connections From ${server} To ${hub}")
+    def open_silent_unix_connections(self, count, server, hub, timeout=5):
+        return SilentConnections.open(server, hub.unix_socket, int(count), float(timeout))
+
+    @keyword("CPU Percent Of Hub ${hub} Over ${seconds}s")
+    def cpu_percent_of_hub(self, hub, seconds):
+        return hub.cpu_percent_over(float(seconds))
 
     @keyword("Count Of ${connections} Closed Between ${low}s And ${high}s")
     def count_closed_between(self, connections, low, high):
@@ -906,6 +914,8 @@ def _normalise(kwargs: dict) -> dict:
     for key, value in kwargs.items():
         if isinstance(value, str) and value.lower() in ("true", "false"):
             out[key] = value.lower() == "true"
+        elif key == "extra" and isinstance(value, str):
+            out[key] = [value]
         else:
             out[key] = value
     return out

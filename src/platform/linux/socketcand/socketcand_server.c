@@ -12,6 +12,7 @@
 #include <netinet/tcp.h>
 #include <sys/socket.h>
 
+#include "platform/linux/shared/accept_reserve.h"
 #include "platform/linux/socketcand/beacon_udp.h"
 
 #define LISTEN_BACKLOG 8
@@ -109,7 +110,7 @@ void SocketcandServer_OnAcceptReady(SocketcandServer *self)
     int32_t nodelay = 1;
 
     for (;;) {
-        peer_fd = accept4(self->listen_fd, NULL, NULL, SOCK_NONBLOCK);
+        peer_fd = AcceptReserve_Accept(self->listen_fd, NULL, NULL);
         if (peer_fd < 0) {
             return;
         }

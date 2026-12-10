@@ -4,7 +4,9 @@ Documentation     Admission before authentication (#180). A source that opens
 ...               the hub's tables: one host may hold four handshakes in flight,
 ...               a TLS handshake that stalls is reaped, and once QUIC
 ...               handshakes pile up the hub answers new ones with a Retry
-...               instead of a slot, so a real agent still gets in.
+...               instead of a slot, so a real agent still gets in. A hub out
+...               of file descriptors sheds what it cannot hold instead of
+...               spinning on its listener (#297).
 Library           BenchKeywords
 Library           BuiltIn
 Variables         bench_variables.py
@@ -15,6 +17,7 @@ Test Teardown     Run Keywords    Flush Firewall On ${LAN_SERVER}    AND    Flus
 *** Variables ***
 ${HANDSHAKES_PER_HOST}    ${4}
 ${HANDSHAKE_LOGGED}       quic: handshake
+${OUT_OF_DESCRIPTORS}     out of file descriptors
 
 *** Test Cases ***
 A Host Gets Four TLS Handshakes In Flight And Stalled Ones Are Reaped
@@ -48,3 +51,16 @@ A Real Agent Gets In Through A Retry While QUIC Handshakes Pile Up
 
     Wait Until Agent ${agent} Registered On ${hub}    8
     Log Of ${hub} Should Contain sent a retry
+
+A Hub Out Of File Descriptors Sheds Connections Instead Of Spinning
+    ${hub_cfg}=    Hub Configuration    descriptor_limit=${64}
+    ${hub}=    Start CAN HUB On ${LOCAL_SERVER} With ${hub_cfg}
+
+    ${silent}=    Open 100 Silent Unix Connections From ${LOCAL_SERVER} To ${hub}
+    Wait Until Hub ${hub} Logged ${OUT_OF_DESCRIPTORS} 1 Times
+    ${cpu}=    CPU Percent Of Hub ${hub} Over 2s
+    ${shed}=    Count Of ${silent} Closed Between 0s And 5s
+
+    Should Be True    ${cpu} < 20
+    Should Be True    ${shed} > 0
+    Run CLI On Hub ${hub}    status

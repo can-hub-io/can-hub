@@ -1,4 +1,4 @@
-"""SilentConnections: TCP connections that connect and never speak (half-opens)."""
+"""SilentConnections: TCP or unix connections that connect and never speak (half-opens)."""
 
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ class SilentConnections:
         self.timeout = timeout
 
     @classmethod
-    def open(cls, server: Server, host: str, port: int, count: int, timeout: float) -> "SilentConnections":
-        process = server.exec("python3", str(SCRIPT), host, str(port), str(count), str(timeout),
+    def open(cls, server: Server, address: str, count: int, timeout: float) -> "SilentConnections":
+        process = server.exec("python3", str(SCRIPT), address, str(count), str(timeout),
                               background=True, log_name="silent-connections")
         return cls(process, timeout)
 

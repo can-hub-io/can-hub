@@ -248,6 +248,19 @@ add_unit_test(test_tcp_client_transport
 )
 target_link_libraries(test_tcp_client_transport PRIVATE Threads::Threads)
 
+add_unit_test(test_accept_reserve
+    SOURCES
+        platform/test_accept_reserve.cpp
+        ${ROOT_SRC_DIR}/platform/linux/shared/accept_reserve.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/log.c
+)
+
+add_unit_test(test_descriptor_limit
+    SOURCES
+        platform/test_descriptor_limit.cpp
+        ${ROOT_SRC_DIR}/platform/linux/shared/descriptor_limit.c
+)
+
 add_unit_test(test_tcp_keepalive
     SOURCES
         platform/test_tcp_keepalive.cpp

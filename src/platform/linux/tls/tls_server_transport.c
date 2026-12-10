@@ -16,6 +16,7 @@
 
 #include "platform/linux/clock/clock.h"
 #include "platform/linux/shared/handshake_limits.h"
+#include "platform/linux/shared/accept_reserve.h"
 #include "platform/linux/shared/listen_endpoint.h"
 #include "platform/linux/shared/log.h"
 #include "platform/linux/shared/tcp_keepalive.h"
@@ -152,7 +153,7 @@ void TlsServerTransport_OnAcceptReady(TlsServerTransport *self)
 
     for (;;) {
         remote_size = sizeof(remote);
-        peer_fd = accept4(self->listen_fd, (struct sockaddr *)&remote, &remote_size, SOCK_NONBLOCK);
+        peer_fd = AcceptReserve_Accept(self->listen_fd, (struct sockaddr *)&remote, &remote_size);
         if (peer_fd < 0) {
             return;
         }
