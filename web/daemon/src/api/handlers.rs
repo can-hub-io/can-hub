@@ -24,6 +24,7 @@ use crate::telemetry::TelemetryFrame;
 use super::dtos::*;
 use super::error::{ApiError, ErrorBody};
 use super::middleware::{client_limiter_key, cookie_value, CurrentUser, SESSION_COOKIE};
+use super::names;
 use super::{with_admin, with_auth, AppState};
 
 pub(crate) async fn healthz() -> &'static str {
@@ -90,10 +91,13 @@ pub(crate) async fn kick_peer(State(state): State<AppState>, Path(id): Path<Stri
 }
 
 pub(crate) async fn kick_agent(State(state): State<AppState>, Path(name): Path<String>) -> ActionResponse {
+    names::agent(&name)?;
     action(with_admin(&state, move |client| client.kick_agent(&name)).await?)
 }
 
 pub(crate) async fn pin_add(State(state): State<AppState>, Json(body): Json<PinAddBody>) -> ActionResponse {
+    names::agent(&body.agent_name)?;
+    names::fingerprint(&body.fingerprint_hex)?;
     action(with_admin(&state, move |client| client.pin_add(&body.agent_name, &body.fingerprint_hex)).await?)
 }
 
@@ -102,14 +106,18 @@ pub(crate) async fn pin_replace(
     Path(name): Path<String>,
     Json(body): Json<PinReplaceBody>,
 ) -> ActionResponse {
+    names::agent(&name)?;
+    names::fingerprint(&body.fingerprint_hex)?;
     action(with_admin(&state, move |client| client.pin_replace(&name, &body.fingerprint_hex)).await?)
 }
 
 pub(crate) async fn pin_delete(State(state): State<AppState>, Path(name): Path<String>) -> ActionResponse {
+    names::agent(&name)?;
     action(with_admin(&state, move |client| client.pin_delete(&name)).await?)
 }
 
 pub(crate) async fn acl_set(State(state): State<AppState>, Json(body): Json<AclBody>) -> ActionResponse {
+    acl_names(&body)?;
     let level = parse_level(&body.level)?;
     action(
         with_admin(&state, move |client| {
@@ -120,6 +128,7 @@ pub(crate) async fn acl_set(State(state): State<AppState>, Json(body): Json<AclB
 }
 
 pub(crate) async fn acl_revoke(State(state): State<AppState>, Json(body): Json<AclBody>) -> ActionResponse {
+    acl_names(&body)?;
     action(
         with_admin(&state, move |client| {
             client.acl_revoke(&body.fingerprint_hex, &body.agent_name, &body.interface_name)
@@ -129,6 +138,8 @@ pub(crate) async fn acl_revoke(State(state): State<AppState>, Json(body): Json<A
 }
 
 pub(crate) async fn bridge_set(State(state): State<AppState>, Json(body): Json<BridgeBody>) -> ActionResponse {
+    names::endpoint(&body.source)?;
+    names::endpoint(&body.destination)?;
     if body.filters.len() > BRIDGE_FILTERS_MAX {
         return Err(ApiError::BadRequest(format!("a bridge takes at most {BRIDGE_FILTERS_MAX} filters")));
     }
@@ -139,12 +150,15 @@ pub(crate) async fn bridge_set(State(state): State<AppState>, Json(body): Json<B
 }
 
 pub(crate) async fn bridge_delete(State(state): State<AppState>, Json(body): Json<BridgeDeleteBody>) -> ActionResponse {
+    names::endpoint(&body.source)?;
+    names::endpoint(&body.destination)?;
     let source = BridgeEndpoint::from(body.source);
     let destination = BridgeEndpoint::from(body.destination);
     bridged(with_admin(&state, move |client| client.bridge_delete(&source, &destination)).await?)
 }
 
 pub(crate) async fn bridge_group_set(State(state): State<AppState>, Json(body): Json<BridgeGroupBody>) -> ActionResponse {
+    names::group(&body.name)?;
     if body.filters.len() > BRIDGE_FILTERS_MAX {
         return Err(ApiError::BadRequest(format!("a group takes at most {BRIDGE_FILTERS_MAX} filters")));
     }
@@ -153,10 +167,13 @@ pub(crate) async fn bridge_group_set(State(state): State<AppState>, Json(body): 
 }
 
 pub(crate) async fn bridge_group_delete(State(state): State<AppState>, Json(body): Json<BridgeGroupNameBody>) -> ActionResponse {
+    names::group(&body.name)?;
     grouped(with_admin(&state, move |client| client.group_delete(&body.name)).await?)
 }
 
 pub(crate) async fn bridge_group_join(State(state): State<AppState>, Json(body): Json<BridgeGroupMemberBody>) -> ActionResponse {
+    names::group(&body.name)?;
+    names::endpoint(&body.member)?;
     if body.filters.len() > GROUP_MEMBER_FILTERS_MAX {
         return Err(ApiError::BadRequest(format!("a member takes at most {GROUP_MEMBER_FILTERS_MAX} filters")));
     }
@@ -167,8 +184,15 @@ pub(crate) async fn bridge_group_join(State(state): State<AppState>, Json(body):
 }
 
 pub(crate) async fn bridge_group_leave(State(state): State<AppState>, Json(body): Json<BridgeGroupMemberBody>) -> ActionResponse {
+    names::group(&body.name)?;
+    names::endpoint(&body.member)?;
     let member = BridgeEndpoint::from(body.member);
     grouped(with_admin(&state, move |client| client.group_leave(&body.name, &member)).await?)
+}
+
+fn acl_names(body: &AclBody) -> Result<(), ApiError> {
+    names::fingerprint(&body.fingerprint_hex)?;
+    names::bus(&body.agent_name, &body.interface_name)
 }
 
 fn parse_member_direction(raw: Option<&str>) -> Result<u8, ApiError> {
@@ -210,6 +234,7 @@ pub(crate) async fn interface_config(
     State(state): State<AppState>,
     Json(body): Json<InterfaceConfigBody>,
 ) -> Result<Json<InterfaceSettingsDto>, ApiError> {
+    names::bus(&body.agent_name, &body.interface_name)?;
     let settings = checked_settings(body.settings.to_settings().map_err(ApiError::BadRequest)?)?;
     configured(
         with_admin(&state, move |client| {
@@ -223,6 +248,7 @@ pub(crate) async fn interface_settings(
     State(state): State<AppState>,
     Path((agent_name, interface_name)): Path<(String, String)>,
 ) -> Result<Json<InterfaceSettingsDto>, ApiError> {
+    names::bus(&agent_name, &interface_name)?;
     configured(
         with_admin(&state, move |client| {
             client.configure(&agent_name, &interface_name, ConfigureOp::Query, &InterfaceSettings::default())

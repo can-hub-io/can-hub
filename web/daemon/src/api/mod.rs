@@ -16,6 +16,7 @@ mod dtos;
 mod error;
 mod handlers;
 mod middleware;
+mod names;
 
 #[cfg(test)]
 mod tests;

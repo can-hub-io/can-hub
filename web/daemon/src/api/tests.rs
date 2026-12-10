@@ -337,3 +337,14 @@ async fn the_telemetry_socket_closes_once_its_session_is_revoked() {
 
     assert_eq!(opcode, WEBSOCKET_CLOSE_OPCODE);
 }
+
+#[tokio::test]
+async fn a_name_too_long_for_the_wire_is_a_bad_request_before_the_hub() {
+    let state = make_state();
+    let bridger = seed_session(&state, "bridger", &[Permission::BridgesManage]);
+    let body = r#"{"name":"lab","member":{"agentName":"bench","interfaceName":"an-interface-name-far-too-long"}}"#;
+
+    let code = status_of(state, json_with_session(Method::POST, "/api/bridge-groups/members", &bridger, body)).await;
+
+    assert_eq!(code, StatusCode::BAD_REQUEST);
+}
