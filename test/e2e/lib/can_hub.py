@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .binaries import binary
 from .configuration import HubConfig
+from .metrics import cpu_percent
 from .rows import (
     HubStatus, parse_clients, parse_interfaces, parse_peers, parse_status, parse_transactions,
 )
@@ -31,7 +32,7 @@ class CanHub:
             config.state_dir = str(server.work_dir / "hub-state")
         Path(config.unix_socket).parent.mkdir(parents=True, exist_ok=True)
         Path(config.state_dir).mkdir(parents=True, exist_ok=True)
-        process = server.exec(binary("can-hub"), *config.to_args(),
+        process = server.exec(*config.launcher(), binary("can-hub"), *config.to_args(),
                               background=True, log_name="can-hub")
         hub = cls(server, config, process, config.unix_socket)
         hub._wait_listening()
@@ -70,6 +71,11 @@ class CanHub:
                 return
             time.sleep(0.1)
         raise TimeoutError(f"hub logged {text!r} fewer than {count} times\n{self.process.read_log()}")
+
+    def cpu_percent_over(self, seconds: float) -> float:
+        before = self.process.cpu_jiffies()
+        time.sleep(seconds)
+        return cpu_percent(before, self.process.cpu_jiffies(), seconds)
 
     def wait_peers(self, role: str, count: int, timeout: float) -> None:
         deadline = time.monotonic() + timeout

@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <inttypes.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -14,6 +15,7 @@
 #include "platform/linux/clock/clock.h"
 #include "platform/linux/quic/quic_server_transport.h"
 #include "platform/linux/shared/connect_url.h"
+#include "platform/linux/shared/descriptor_limit.h"
 #include "platform/linux/shared/epoll_registry.h"
 #include "platform/linux/shared/cli_meta.h"
 #include "platform/linux/shared/hub_defaults.h"
@@ -40,6 +42,8 @@
 #define UNIX_SLOT_OFFSET TCP_SERVER_PEERS_MAX
 #define TLS_SLOT_OFFSET (2 * TCP_SERVER_PEERS_MAX)
 #define STREAM_SLOTS_MAX (TLS_SLOT_OFFSET + TLS_SERVER_PEERS_MAX)
+#define DESCRIPTOR_HEADROOM 64
+#define DESCRIPTORS_NEEDED (STREAM_SLOTS_MAX + DESCRIPTOR_HEADROOM)
 
 static_assert(STREAM_SLOTS_MAX <= EPOLL_REGISTRY_SLOTS_MAX, "stream slots exceed the epoll registry");
 
@@ -93,6 +97,7 @@ static void importLegacyPinFile(void);
 static void applyDefaultListen(ListenAddress *listen_address, const char *bind_address, const char *port_text);
 static bool startListeners(const char *unix_path, const char *certificate, const char *key, bool explicit_listen);
 static void warnIfPlainTcpExposed(void);
+static void raiseDescriptorLimit(void);
 static bool muxSendControl(void *context, uint32_t peer_id, const uint8_t *data, size_t size);
 static bool muxSendFrame(void *context, uint32_t peer_id, uint8_t channel, const uint8_t *data, size_t size);
 static bool muxFrameFits(void *context, uint32_t peer_id, uint8_t channel, size_t size);
@@ -134,6 +139,7 @@ int main(int argc, char **argv)
         printUsage(stderr, argv[0]);
         return 1;
     }
+    raiseDescriptorLimit();
 
     if (!setupSignalFd() || !EpollRegistry_Open(&poll_registry) || !registerStaticPollFds()) {
         return 1;
@@ -448,6 +454,20 @@ static void importLegacyPinFile(void)
     snprintf(imported_path, sizeof(imported_path), "%s/%s.imported", state_directory, KNOWN_AGENTS_FILE);
     rename(pin_file_path, imported_path);
     LOG_INFO("imported %s into the identity database", pin_file_path);
+}
+
+static void raiseDescriptorLimit(void)
+{
+    uint64_t granted;
+
+    if (DescriptorLimit_Raise(DESCRIPTORS_NEEDED, &granted)) {
+        return;
+    }
+    LOG_WARN(
+        "file descriptor limit %" PRIu64 " is below the %" PRIu64 " the peer tables need: raise LimitNOFILE or ulimit -n",
+        granted,
+        (uint64_t)DESCRIPTORS_NEEDED
+    );
 }
 
 static void warnIfPlainTcpExposed(void)

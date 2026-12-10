@@ -253,6 +253,8 @@ set(HUB_SOURCES
     src/platform/linux/clock/clock.c
     src/platform/linux/shared/connect_url.c
     src/platform/linux/shared/epoll_registry.c
+    src/platform/linux/shared/accept_reserve.c
+    src/platform/linux/shared/descriptor_limit.c
     src/platform/linux/shared/listen_endpoint.c
     src/platform/linux/shared/pin_store.c
     src/platform/linux/shared/tls_defaults.c
@@ -341,6 +343,7 @@ set(SOCKETCAND_SOURCES
     src/socketcand/domain/connection_table.c
     src/socketcand/domain/beacon_xml.c
     src/platform/linux/socketcand/socketcand_server.c
+    src/platform/linux/shared/accept_reserve.c
     src/platform/linux/socketcand/beacon_udp.c
 )
 

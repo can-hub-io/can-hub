@@ -17,7 +17,13 @@ class HubConfig:
     require_known_peers: bool = False
     cert: str | None = None
     key: str | None = None
+    descriptor_limit: int | None = None
     extra: list[str] = field(default_factory=list)
+
+    def launcher(self) -> list[str]:
+        if self.descriptor_limit is None:
+            return []
+        return ["prlimit", f"--nofile={self.descriptor_limit}:{self.descriptor_limit}", "--"]
 
     def to_args(self) -> list[str]:
         argv: list[str] = []
