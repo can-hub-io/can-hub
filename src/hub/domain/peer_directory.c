@@ -20,6 +20,10 @@ HubPeer *PeerDirectory_Allocate(PeerDirectory *self, uint32_t peer_id)
 {
     uint16_t i;
 
+    if (PeerDirectory_Find(self, peer_id) != NULL) {
+        return NULL;
+    }
+
     for(i=0; i<PEER_DIRECTORY_MAX; i++) {
         if (!self->peers[i].in_use) {
             memset(&self->peers[i], 0, sizeof(self->peers[i]));
