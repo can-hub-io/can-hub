@@ -1,10 +1,15 @@
 #include "platform/linux/shared/epoll_registry.h"
 
+#include <errno.h>
 #include <stddef.h>
+#include <string.h>
+
+#include "platform/linux/shared/log.h"
 
 #define NO_OCCUPANT 0
 
 static void vacateSlot(EpollRegistry *self, uint16_t slot);
+static bool applyInterest(EpollRegistry *self, int32_t operation, int32_t fd, uint32_t mask, uint32_t event_data);
 static bool isRegisteredByAnotherSlot(const EpollRegistry *self, uint16_t slot, int32_t fd);
 
 /* ---------- public ---------- */
@@ -51,7 +56,6 @@ void EpollRegistry_SyncOccupiedSlot(
     uint32_t event_data
 )
 {
-    struct epoll_event event;
     bool same_socket;
 
     if (slot >= EPOLL_REGISTRY_SLOTS_MAX) {
@@ -69,12 +73,9 @@ void EpollRegistry_SyncOccupiedSlot(
         return;
     }
 
-    event.events = wanted_mask;
-    event.data.u32 = event_data;
-    if (same_socket) {
-        epoll_ctl(self->epoll_fd, EPOLL_CTL_MOD, current_fd, &event);
-    } else {
-        epoll_ctl(self->epoll_fd, EPOLL_CTL_ADD, current_fd, &event);
+    if (!applyInterest(self, same_socket ? EPOLL_CTL_MOD : EPOLL_CTL_ADD, current_fd, wanted_mask, event_data)) {
+        self->registered_fds[slot] = EPOLL_REGISTRY_NO_SOCKET;
+        return;
     }
     self->registered_fds[slot] = current_fd;
     self->registered_masks[slot] = wanted_mask;
@@ -118,4 +119,18 @@ static bool isRegisteredByAnotherSlot(const EpollRegistry *self, uint16_t slot, 
     }
 
     return false;
+}
+
+static bool applyInterest(EpollRegistry *self, int32_t operation, int32_t fd, uint32_t mask, uint32_t event_data)
+{
+    struct epoll_event event;
+
+    event.events = mask;
+    event.data.u32 = event_data;
+    if (epoll_ctl(self->epoll_fd, operation, fd, &event) != 0) {
+        LOG_WARN("epoll registration of fd %d failed: %s", fd, strerror(errno));
+        return false;
+    }
+
+    return true;
 }
