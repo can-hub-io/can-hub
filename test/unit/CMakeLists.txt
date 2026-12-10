@@ -217,10 +217,19 @@ add_unit_test(test_bounded_string
         ${ROOT_SRC_DIR}/shared/bounded_string.c
 )
 
+add_unit_test(test_cli_meta
+    SOURCES
+        platform/test_cli_meta.cpp
+        ${ROOT_SRC_DIR}/platform/linux/shared/cli_meta.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/log.c
+        ${ROOT_SRC_DIR}/version.c
+)
+
 add_unit_test(test_epoll_registry
     SOURCES
         platform/test_epoll_registry.cpp
         ${ROOT_SRC_DIR}/platform/linux/shared/epoll_registry.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/log.c
 )
 
 add_unit_test(test_tcp_client_transport
@@ -414,6 +423,18 @@ add_unit_test(test_admin_views
         ${ROOT_SRC_DIR}/protocol/message_header.c
         ${ROOT_SRC_DIR}/protocol/register_message.c
         ${ROOT_SRC_DIR}/protocol/wire.c
+        ${ROOT_SRC_DIR}/shared/bounded_string.c
+        ${ROOT_SRC_DIR}/shared/slot_index.c
+)
+
+add_unit_test(test_peer_directory
+    SOURCES
+        hub/domain/test_peer_directory.cpp
+        ${ROOT_SRC_DIR}/hub/domain/peer_directory.c
+        ${ROOT_SRC_DIR}/hub/domain/hub_peer.c
+        ${ROOT_SRC_DIR}/hub/domain/client_session.c
+        ${ROOT_SRC_DIR}/hub/domain/egress_queue.c
+        ${ROOT_SRC_DIR}/shared/egress_shaper.c
         ${ROOT_SRC_DIR}/shared/bounded_string.c
         ${ROOT_SRC_DIR}/shared/slot_index.c
 )
