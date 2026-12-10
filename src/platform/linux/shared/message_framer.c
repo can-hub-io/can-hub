@@ -25,6 +25,17 @@ size_t MessageFramer_Pending(const MessageFramer *self)
     return self->used;
 }
 
+bool MessageFramer_IsOversized(const MessageFramer *self)
+{
+    MessageHeader header;
+
+    if (!MessageHeader_Decode(&header, self->buffer, self->used)) {
+        return false;
+    }
+
+    return (size_t)MESSAGE_HEADER_SIZE + header.length > self->capacity;
+}
+
 size_t MessageFramer_Push(MessageFramer *self, const uint8_t *data, size_t size)
 {
     size_t available = self->capacity - self->used;

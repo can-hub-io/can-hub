@@ -18,6 +18,7 @@
 #include "platform/linux/shared/handshake_limits.h"
 #include "platform/linux/shared/listen_endpoint.h"
 #include "platform/linux/shared/log.h"
+#include "protocol/error_message.h"
 #include "protocol/message_header.h"
 
 #define UDP_PACKET_BUFFER_SIZE 1452
@@ -103,7 +104,8 @@ static void onStreamClosed(void *context, int64_t stream_id);
 static bool openReliableChannel(QuicServerPeer *peer, uint8_t channel);
 static void closeReliableChannel(QuicServerPeer *peer, uint8_t channel);
 static void reopenClosedChannels(QuicServerPeer *peer);
-static void receiveControlData(QuicServerPeer *peer, const uint8_t *data, size_t size);
+static bool receiveControlData(QuicServerPeer *peer, const uint8_t *data, size_t size);
+static void rejectOversizedControl(QuicServerPeer *peer);
 static bool serverFrameSink(void *context, const uint8_t *frame, size_t size);
 static void retryStalledReliableStreams(QuicServerTransport *self);
 static QuicServerPeer *openPeerAt(QuicServerTransport *self, uint16_t position);
@@ -975,7 +977,7 @@ static void closePeer(QuicServerTransport *self, QuicServerPeer *peer)
         sendToPeer(self, peer, packet, (size_t)written, (size_t)written);
     }
 
-    teardownPeer(self, peer, false);
+    teardownPeer(self, peer, peer->close_notifies);
 }
 
 static void teardownPeer(QuicServerTransport *self, QuicServerPeer *peer, bool notify)
@@ -991,6 +993,7 @@ static void teardownPeer(QuicServerTransport *self, QuicServerPeer *peer, bool n
     QuicDatagramBacklog_Reset(&peer->egress_backlog);
     peer->connected = false;
     peer->close_pending = false;
+    peer->close_notifies = false;
     peer->egress_blocked = false;
 
     if (notify && was_connected) {
@@ -1074,7 +1077,10 @@ static void onStreamData(void *context, int64_t stream_id, const uint8_t *data, 
         peer->control.stream_id = stream_id;
     }
     if (stream_id == peer->control.stream_id) {
-        receiveControlData(peer, data, size);
+        if (!receiveControlData(peer, data, size)) {
+            rejectOversizedControl(peer);
+            return;
+        }
         QuicConnection_ExtendStreamCredit(&peer->connection, stream_id, size);
         return;
     }
@@ -1132,7 +1138,7 @@ static void onStreamClosed(void *context, int64_t stream_id)
     LOG_INFO("peer %u reliable channel %u closed", peer->peer_id, channel);
 }
 
-static void receiveControlData(QuicServerPeer *peer, const uint8_t *data, size_t size)
+static bool receiveControlData(QuicServerPeer *peer, const uint8_t *data, size_t size)
 {
     size_t offset = 0;
     size_t taken;
@@ -1141,10 +1147,31 @@ static void receiveControlData(QuicServerPeer *peer, const uint8_t *data, size_t
         taken = QuicControlChannel_QueueRx(&peer->control, data + offset, size - offset);
         offset += taken;
         dispatchControlMessages(peer->transport, peer);
-        if (taken == 0) {
-            break;
+        if (peer->close_pending) {
+            return true;
+        }
+        if (QuicControlChannel_RxOversized(&peer->control) || taken == 0) {
+            return false;
         }
     }
+
+    return true;
+}
+
+static void rejectOversizedControl(QuicServerPeer *peer)
+{
+    ErrorMessage error;
+    uint8_t encoded[MESSAGE_HEADER_SIZE + ERROR_BODY_SIZE];
+    size_t encoded_size;
+
+    LOG_WARN("peer %u sent a control message larger than the receive buffer; closing", peer->peer_id);
+    memset(&error, 0, sizeof(error));
+    error.code = kERROR_CODE_MALFORMED;
+    snprintf(error.detail, sizeof(error.detail), "%s", "control message too large");
+    encoded_size = ErrorMessage_Encode(&error, encoded, sizeof(encoded));
+    QuicControlChannel_QueueTx(&peer->control, encoded, encoded_size);
+    peer->close_pending = true;
+    peer->close_notifies = true;
 }
 
 static bool serverFrameSink(void *context, const uint8_t *frame, size_t size)

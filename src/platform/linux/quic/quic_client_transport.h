@@ -53,6 +53,7 @@ typedef struct {
     bool corked;
     bool flush_deferred;
     bool disconnect_pending;
+    bool disconnect_notifies;
 } QuicClientTransport;
 
 bool QuicClientTransport_Init(

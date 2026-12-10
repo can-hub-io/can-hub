@@ -59,6 +59,48 @@ describe("message_framer", []() {
 
         expect(extracted).toBe(want);
     });
+
+    it("reports a header announcing more than the buffer holds as oversized", []() {
+        uint8_t header_bytes[MESSAGE_HEADER_SIZE];
+        MessageHeader header = { kMESSAGE_TYPE_FRAME, 0, MESSAGE_FRAMER_BUFFER_SIZE };
+
+        MessageHeader_Encode(&header, header_bytes, sizeof(header_bytes));
+        MessageFramer_Push(&framer, header_bytes, sizeof(header_bytes));
+
+        expect(MessageFramer_IsOversized(&framer)).toBe(true);
+    });
+
+    it("does not report a message that exactly fills the buffer as oversized", []() {
+        uint8_t header_bytes[MESSAGE_HEADER_SIZE];
+        MessageHeader header = { kMESSAGE_TYPE_FRAME, 0, MESSAGE_FRAMER_BUFFER_SIZE - MESSAGE_HEADER_SIZE };
+
+        MessageHeader_Encode(&header, header_bytes, sizeof(header_bytes));
+        MessageFramer_Push(&framer, header_bytes, sizeof(header_bytes));
+
+        expect(MessageFramer_IsOversized(&framer)).toBe(false);
+    });
+
+    it("does not report a partial header as oversized", []() {
+        uint8_t header_bytes[MESSAGE_HEADER_SIZE];
+        MessageHeader header = { kMESSAGE_TYPE_FRAME, 0, UINT16_MAX };
+
+        MessageHeader_Encode(&header, header_bytes, sizeof(header_bytes));
+        MessageFramer_Push(&framer, header_bytes, MESSAGE_HEADER_SIZE - 1);
+
+        expect(MessageFramer_IsOversized(&framer)).toBe(false);
+    });
+
+    it("measures oversized against an adopted buffer", []() {
+        uint8_t adopted[64];
+        uint8_t header_bytes[MESSAGE_HEADER_SIZE];
+        MessageHeader header = { kMESSAGE_TYPE_FRAME, 0, sizeof(adopted) };
+
+        MessageFramer_AdoptBuffer(&framer, adopted, sizeof(adopted));
+        MessageHeader_Encode(&header, header_bytes, sizeof(header_bytes));
+        MessageFramer_Push(&framer, header_bytes, sizeof(header_bytes));
+
+        expect(MessageFramer_IsOversized(&framer)).toBe(true);
+    });
 });
 
 static size_t buildMessage(uint8_t *out, uint8_t payload_byte, uint16_t payload_length)

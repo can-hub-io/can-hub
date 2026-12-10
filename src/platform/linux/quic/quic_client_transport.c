@@ -18,13 +18,15 @@ static void portSetChannelMode(void *context, uint8_t channel, bool reliable);
 static bool resolveHost(QuicClientTransport *self);
 static void connectResolvedHost(QuicClientTransport *self);
 static bool openConnection(QuicClientTransport *self, const struct addrinfo *addresses);
+static void closeConnection(QuicClientTransport *self, bool notify);
 static void teardown(QuicClientTransport *self, bool notify);
 static bool flushEgress(QuicClientTransport *self);
 static bool deferFlush(QuicClientTransport *self);
 static void sendPacket(void *context, const uint8_t *data, size_t size, size_t segment_size);
 static void rearmTimer(QuicClientTransport *self);
 static void dispatchControlMessages(QuicClientTransport *self);
-static void receiveControlData(QuicClientTransport *self, const uint8_t *data, size_t size);
+static bool receiveControlData(QuicClientTransport *self, const uint8_t *data, size_t size);
+static void abandonOversizedControl(QuicClientTransport *self);
 static bool clientFrameSink(void *context, const uint8_t *frame, size_t size);
 static void onHandshakeCompleted(void *context);
 static void onDatagram(void *context, const uint8_t *data, size_t size);
@@ -140,7 +142,7 @@ void QuicClientTransport_OnUdpReadable(QuicClientTransport *self)
 
         if (self->disconnect_pending) {
             flushEgress(self);
-            teardown(self, false);
+            closeConnection(self, self->disconnect_notifies);
             return;
         }
     }
@@ -165,7 +167,7 @@ void QuicClientTransport_OnTimer(QuicClientTransport *self)
 
     if (self->disconnect_pending) {
         flushEgress(self);
-        teardown(self, false);
+        closeConnection(self, self->disconnect_notifies);
         return;
     }
 
@@ -206,8 +208,6 @@ static bool portConnect(void *context)
 static void portDisconnect(void *context)
 {
     QuicClientTransport *self = context;
-    uint8_t packet[UDP_PACKET_BUFFER_SIZE];
-    ngtcp2_ssize written;
 
     HostResolver_Release(&self->resolver);
     if (self->dispatching) {
@@ -215,14 +215,7 @@ static void portDisconnect(void *context)
         return;
     }
 
-    if (self->connected && QuicConnection_IsOpen(&self->connection)) {
-        written = QuicConnection_WriteConnectionClose(&self->connection, packet, sizeof(packet));
-        if (written > 0) {
-            QuicUdpEndpoint_Send(&self->udp, packet, (size_t)written);
-        }
-    }
-
-    teardown(self, false);
+    closeConnection(self, false);
 }
 
 static bool portSendControl(void *context, const uint8_t *data, size_t size)
@@ -339,6 +332,21 @@ static bool openConnection(QuicClientTransport *self, const struct addrinfo *add
     return true;
 }
 
+static void closeConnection(QuicClientTransport *self, bool notify)
+{
+    uint8_t packet[UDP_PACKET_BUFFER_SIZE];
+    ngtcp2_ssize written;
+
+    if (self->connected && QuicConnection_IsOpen(&self->connection)) {
+        written = QuicConnection_WriteConnectionClose(&self->connection, packet, sizeof(packet));
+        if (written > 0) {
+            QuicUdpEndpoint_Send(&self->udp, packet, (size_t)written);
+        }
+    }
+
+    teardown(self, notify);
+}
+
 static void teardown(QuicClientTransport *self, bool notify)
 {
     if (!QuicConnection_IsOpen(&self->connection)) {
@@ -355,6 +363,7 @@ static void teardown(QuicClientTransport *self, bool notify)
     self->fd_generation++;
     self->connected = false;
     self->disconnect_pending = false;
+    self->disconnect_notifies = false;
     self->flush_deferred = false;
 
     if (notify) {
@@ -471,7 +480,10 @@ static void onStreamData(void *context, int64_t stream_id, const uint8_t *data, 
     QuicReliableStream *reliable;
 
     if (stream_id == self->control.stream_id) {
-        receiveControlData(self, data, size);
+        if (!receiveControlData(self, data, size)) {
+            abandonOversizedControl(self);
+            return;
+        }
         QuicConnection_ExtendStreamCredit(&self->connection, stream_id, size);
         return;
     }
@@ -489,7 +501,7 @@ static void onStreamData(void *context, int64_t stream_id, const uint8_t *data, 
     QuicConnection_RefuseStream(&self->connection, stream_id);
 }
 
-static void receiveControlData(QuicClientTransport *self, const uint8_t *data, size_t size)
+static bool receiveControlData(QuicClientTransport *self, const uint8_t *data, size_t size)
 {
     size_t offset = 0;
     size_t taken;
@@ -498,10 +510,22 @@ static void receiveControlData(QuicClientTransport *self, const uint8_t *data, s
         taken = QuicControlChannel_QueueRx(&self->control, data + offset, size - offset);
         offset += taken;
         dispatchControlMessages(self);
-        if (taken == 0) {
-            break;
+        if (self->disconnect_pending) {
+            return true;
+        }
+        if (QuicControlChannel_RxOversized(&self->control) || taken == 0) {
+            return false;
         }
     }
+
+    return true;
+}
+
+static void abandonOversizedControl(QuicClientTransport *self)
+{
+    LOG_WARN("hub sent a control message larger than the receive buffer; disconnecting");
+    self->disconnect_pending = true;
+    self->disconnect_notifies = true;
 }
 
 static void onStreamAcked(void *context, int64_t stream_id, uint64_t acked_end_offset)

@@ -40,6 +40,7 @@ typedef struct {
     bool connected;
     bool dispatching;
     bool disconnect_pending;
+    bool disconnect_notifies;
 } QuicClientTransport;
 
 bool QuicClientTransport_Init(
