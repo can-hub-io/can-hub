@@ -418,6 +418,18 @@ add_unit_test(test_admin_views
         ${ROOT_SRC_DIR}/shared/slot_index.c
 )
 
+add_unit_test(test_peer_directory
+    SOURCES
+        hub/domain/test_peer_directory.cpp
+        ${ROOT_SRC_DIR}/hub/domain/peer_directory.c
+        ${ROOT_SRC_DIR}/hub/domain/hub_peer.c
+        ${ROOT_SRC_DIR}/hub/domain/client_session.c
+        ${ROOT_SRC_DIR}/hub/domain/egress_queue.c
+        ${ROOT_SRC_DIR}/shared/egress_shaper.c
+        ${ROOT_SRC_DIR}/shared/bounded_string.c
+        ${ROOT_SRC_DIR}/shared/slot_index.c
+)
+
 add_unit_test(test_hub_peer
     SOURCES
         hub/domain/test_hub_peer.cpp
