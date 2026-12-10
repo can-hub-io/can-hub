@@ -13,6 +13,8 @@ from robot.api.deco import keyword, library
 
 from lib import CanHubWeb, RestClient, SchemaValidator
 
+GROUP_AGENT_NAME = "group"
+
 
 @library(scope="GLOBAL")
 class WebKeywords:
@@ -86,6 +88,18 @@ class WebKeywords:
             if entry["name"] == name:
                 return entry["id"]
         raise AssertionError(f"{kind} {name} not found")
+
+    @keyword("Roles In ${result}")
+    def roles_in(self, result):
+        return [peer["role"] for peer in result.json]
+
+    @keyword("Buses In ${result}")
+    def buses_in(self, result):
+        return sum(1 for interface in result.json if interface["agentName"] != GROUP_AGENT_NAME)
+
+    @keyword("Groups In ${result}")
+    def groups_in(self, result):
+        return sum(1 for interface in result.json if interface["agentName"] == GROUP_AGENT_NAME)
 
     @keyword("Change Password Of ${target} From ${current} To ${new}")
     def change_password(self, target, current, new):

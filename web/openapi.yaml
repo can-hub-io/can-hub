@@ -170,7 +170,7 @@ paths:
     get:
       tags: [views]
       summary: Live peer table
-      description: 'Permission: views.read. Aggregates the paginated hub reply.'
+      description: 'Permission: views.read. Aggregates the paginated hub reply; admin sessions (this panel, can-hub-cli) are left out.'
       responses:
         '200':
           description: Peers
@@ -987,13 +987,14 @@ components:
     Status:
       type: object
       required:
-        [peerCount, agentCount, clientCount, interfaceCount, receiveOverflows,
+        [peerCount, agentCount, clientCount, interfaceCount, groupCount, receiveOverflows,
          framesReceived, framesForwarded, framesDropped, framesUnroutable]
       properties:
-        peerCount: { type: integer, format: uint16 }
+        peerCount: { type: integer, format: uint16, description: 'Agents, clients and peers still in handshake; admin sessions are not counted' }
         agentCount: { type: integer, format: uint16 }
         clientCount: { type: integer, format: uint16 }
-        interfaceCount: { type: integer, format: uint16 }
+        interfaceCount: { type: integer, format: uint16, description: 'Agent buses; bridge groups are counted in groupCount' }
+        groupCount: { type: integer, format: uint16 }
         receiveOverflows: { type: integer, format: uint32 }
         framesReceived: { type: integer, format: uint64 }
         framesForwarded: { type: integer, format: uint64 }
@@ -1016,12 +1017,13 @@ components:
 
     Agent:
       type: object
-      required: [peerId, interfaceCount, agentName, fingerprintHex]
+      required: [peerId, interfaceCount, agentName, fingerprintHex, pinned]
       properties:
         peerId: { type: integer, format: uint32 }
         interfaceCount: { type: integer, format: uint8 }
         agentName: { type: string }
         fingerprintHex: { type: string }
+        pinned: { type: boolean, description: 'A pin holds this fingerprint under this agent name' }
 
     Client:
       type: object

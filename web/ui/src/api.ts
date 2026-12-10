@@ -5,6 +5,7 @@ export interface Status {
   agentCount: number
   clientCount: number
   interfaceCount: number
+  groupCount: number
   receiveOverflows: number
   framesReceived: number
   framesForwarded: number
@@ -29,6 +30,7 @@ export interface Agent {
   interfaceCount: number
   agentName: string
   fingerprintHex: string
+  pinned: boolean
 }
 
 export interface Client {

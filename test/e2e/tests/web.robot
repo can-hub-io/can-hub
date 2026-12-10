@@ -58,6 +58,28 @@ The Peers View Matches The Schema
     Status Of ${peers} Should Be    200
     Each Item Of ${peers} Should Match    Peer
 
+The Peers View Leaves Out Admin Sessions
+    ${peers}=    GET /api/peers On ${WEB}
+    ${status}=    GET /api/status On ${WEB}
+
+    ${roles}=    Roles In ${peers}
+    Should Not Contain    ${roles}    admin
+    Should Be Equal As Integers    ${status.json}[peerCount]    ${{ len($peers.json) }}
+
+The Interface Count Leaves Out Bridge Groups
+    [Teardown]    POST /api/bridge-groups/delete On ${WEB} With ${{ {"name": "counted"} }}
+    ${group}=    Set Variable    ${{ {"name": "counted", "filters": []} }}
+    POST /api/bridge-groups On ${WEB} With ${group}
+
+    ${status}=    GET /api/status On ${WEB}
+    ${interfaces}=    GET /api/interfaces On ${WEB}
+
+    ${buses}=    Buses In ${interfaces}
+    ${groups}=    Groups In ${interfaces}
+    Should Be Equal As Integers    ${status.json}[interfaceCount]    ${buses}
+    Should Be Equal As Integers    ${status.json}[groupCount]    ${groups}
+    Should Be True    ${groups} >= 1
+
 The Agents View Matches The Schema
     ${agents}=    GET /api/agents On ${WEB}
 
