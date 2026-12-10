@@ -69,6 +69,7 @@ static void connectPeerFrom(uint32_t peer_id, const char *host);
 static void connectPeersAwaitingHelloFrom(const char *host, uint32_t count);
 static void connectPeersAwaitingHelloFromDistinctHosts(uint32_t count);
 static void sayHelloAsClient(uint32_t peer_id);
+static uint16_t answersToList(uint32_t peer_id);
 static void sendConfigure(uint32_t peer_id, const char *interface_name, uint8_t op);
 static uint32_t lastForwardedRequestId(void);
 static void replyFromAgent(uint32_t request_id, uint8_t status, const char *detail);
@@ -595,6 +596,16 @@ describe("broker", []() {
             expect(header.type).toBe(kMESSAGE_TYPE_LIST_REPLY);
             expect(reply.count).toBe(2);
             expect((const char *)reply.entries[0].agent_name).toBe("truck42");
+        });
+
+        it("does not answer list to a peer that has not said hello", []() {
+            connectPeerFrom(AWAITING_PEER_BASE, QUIET_HOST);
+
+            expect(answersToList(AWAITING_PEER_BASE)).toBe(0);
+        });
+
+        it("does not answer list to an agent", []() {
+            expect(answersToList(AGENT_PEER)).toBe(0);
         });
 
         it("acknowledges an open with a channel", []() {
@@ -2499,6 +2510,55 @@ describe("broker", []() {
             expect(reply.status).toBe(CONFIGURE_STATUS_AGENT_UNREACHABLE);
         });
 
+        it("answers unreachable when the agent does not reply in time", []() {
+            ConfigureReplyMessage reply;
+
+            sendConfigure(ADMIN_PEER, "can0", IFCONFIG_OP_APPLY);
+
+            Broker_Tick(&broker, BROKER_IFCONFIG_REPLY_TIMEOUT_US);
+            lastReply(&reply, ConfigureReplyMessage_Decode);
+
+            expect(transport.control_peers[transport.control_count - 1]).toBe((uint32_t)ADMIN_PEER);
+            expect(reply.status).toBe(CONFIGURE_STATUS_AGENT_UNREACHABLE);
+        });
+
+        it("keeps waiting for the agent before the deadline", []() {
+            sendConfigure(ADMIN_PEER, "can0", IFCONFIG_OP_APPLY);
+
+            Broker_Tick(&broker, BROKER_IFCONFIG_REPLY_TIMEOUT_US - 1);
+
+            expect(transport.control_peers[transport.control_count - 1]).toBe((uint32_t)AGENT_PEER);
+        });
+
+        it("drops the agent's reply once the request timed out", []() {
+            uint32_t request_id;
+            int control_count_after_timeout;
+
+            sendConfigure(ADMIN_PEER, "can0", IFCONFIG_OP_APPLY);
+            request_id = lastForwardedRequestId();
+            Broker_Tick(&broker, BROKER_IFCONFIG_REPLY_TIMEOUT_US);
+            control_count_after_timeout = transport.control_count;
+
+            replyFromAgent(request_id, IFCONFIG_STATUS_OK, "");
+
+            expect(transport.control_count).toBe(control_count_after_timeout);
+        });
+
+        it("frees the slots of requests the agent never answered", []() {
+            uint8_t i;
+
+            for(i=0; i<BROKER_PENDING_IFCONFIG_MAX; i++) {
+                sendConfigure(ADMIN_PEER, "can0", IFCONFIG_OP_QUERY);
+            }
+            Broker_Tick(&broker, BROKER_IFCONFIG_REPLY_TIMEOUT_US);
+            HubTransportPortMock_Reset(&transport);
+
+            sendConfigure(ADMIN_PEER, "can0", IFCONFIG_OP_QUERY);
+
+            expect(transport.control_count).toBe(1);
+            expect(transport.control_peers[0]).toBe((uint32_t)AGENT_PEER);
+        });
+
         it("denies a client whose grant stops at rw", []() {
             ConfigureReplyMessage reply;
 
@@ -2743,6 +2803,17 @@ static void sayHelloAsClient(uint32_t peer_id)
     events.on_peer_control(events.context, peer_id, encoded, encoded_size, 0);
 }
 
+static uint16_t answersToList(uint32_t peer_id)
+{
+    ListMessage list = { 0 };
+    uint8_t encoded[128];
+    size_t encoded_size = ListMessage_Encode(&list, encoded, sizeof(encoded));
+    int control_count_before = transport.control_count;
+
+    sendControlFrom(peer_id, encoded, encoded_size);
+
+    return (uint16_t)(transport.control_count - control_count_before);
+}
 
 static void listRejected(AdminRejectedReplyMessage *reply)
 {

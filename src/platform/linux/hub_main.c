@@ -251,6 +251,10 @@ static bool parseArguments(int argc, char **argv)
             state_directory_override = argv[++i];
         } else if (strcmp(argv[i], "--require-known-peers") == 0) {
             require_known_peers = true;
+        } else if (CliMeta_IsLogLevelOption(argc, argv, i)) {
+            i++;
+        } else {
+            return false;
         }
     }
 
