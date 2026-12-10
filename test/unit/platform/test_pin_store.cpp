@@ -3,11 +3,19 @@
 #include <cstdio>
 #include <cstring>
 
+#include <sys/stat.h>
+#include <unistd.h>
+
 extern "C" {
 #include "platform/linux/shared/pin_store.h"
 }
 
 #define PIN_STORE_PATH "/tmp/can_hub_test_pin_store"
+#define REPLACEMENT_PATH PIN_STORE_PATH ".tmp"
+#define OWNER_ONLY_MODE 0600
+#define PERMISSIVE_UMASK 0
+#define UNREADABLE_MODE 0
+#define PERMISSION_BITS 0777
 #define HUB_FINGERPRINT "ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34"
 #define OTHER_FINGERPRINT "0000000000000000000000000000000000000000000000000000000000000000"
 #define LINE_BUFFER_SIZE 2048
@@ -15,10 +23,22 @@ extern "C" {
 static char key[PIN_STORE_KEY_MAX];
 static char fingerprint[PIN_STORE_FINGERPRINT_HEX_SIZE];
 static bool found;
+static bool pinned;
+static ino_t store_inode_before;
+static ino_t store_inode_after;
+static uint32_t store_mode;
+static bool replacement_left;
+static char store_content[LINE_BUFFER_SIZE];
 
 static void writeStore(const char *content);
 static uint32_t storeLineCount(void);
 static void lookup(const char *pin_key);
+static void pinUnderPermissiveUmask(void);
+static void pinTrackingInode(void);
+static void pinWithReplacementBlocked(void);
+static void pinWithStoreUnreadable(void);
+static void inspectStore(void);
+static ino_t storeInode(void);
 
 describe("PinStore_HubKey", []() {
     it("lowercases the host and appends the port", []() {
@@ -118,6 +138,53 @@ describe("PinStore_Pin", []() {
         expect(found).toBe(true);
         expect((const char *)fingerprint).toBe(OTHER_FINGERPRINT);
     });
+
+    it("joins an entry after a last line without a newline", []() {
+        writeStore("hub.example.com:7227 " HUB_FINGERPRINT);
+
+        PinStore_Pin(PIN_STORE_PATH, "other.example.com:7227", OTHER_FINGERPRINT);
+        lookup("hub.example.com:7227");
+
+        expect(found).toBe(true);
+        expect(storeLineCount()).toBe((uint32_t)2);
+    });
+
+    it("creates the store owner-only whatever the umask", []() {
+        pinUnderPermissiveUmask();
+
+        expect(pinned).toBe(true);
+        expect(store_mode).toBe((uint32_t)OWNER_ONLY_MODE);
+    });
+
+    it("swaps in a whole new store instead of writing into the old one", []() {
+        writeStore("hub.example.com:7227 " HUB_FINGERPRINT "\n");
+
+        pinTrackingInode();
+
+        expect(pinned).toBe(true);
+        expect(store_inode_after != store_inode_before).toBe(true);
+        expect(storeLineCount()).toBe((uint32_t)2);
+        expect(replacement_left).toBe(false);
+    });
+
+    it("leaves the store untouched when it cannot write the replacement", []() {
+        writeStore("hub.example.com:7227 " HUB_FINGERPRINT "\n");
+
+        pinWithReplacementBlocked();
+
+        expect(pinned).toBe(false);
+        expect((const char *)store_content).toBe("hub.example.com:7227 " HUB_FINGERPRINT "\n");
+    });
+
+    it("leaves the store untouched when it cannot read it", []() {
+        writeStore("hub.example.com:7227 " HUB_FINGERPRINT "\n");
+
+        pinWithStoreUnreadable();
+
+        expect(pinned).toBe(false);
+        expect((const char *)store_content).toBe("hub.example.com:7227 " HUB_FINGERPRINT "\n");
+        expect(replacement_left).toBe(false);
+    });
 });
 
 describe("PinStore_KnowsFingerprint", []() {
@@ -170,4 +237,58 @@ static uint32_t storeLineCount(void)
 static void lookup(const char *pin_key)
 {
     found = PinStore_Lookup(PIN_STORE_PATH, pin_key, fingerprint);
+}
+
+static void pinUnderPermissiveUmask(void)
+{
+    mode_t previous = umask(PERMISSIVE_UMASK);
+
+    pinned = PinStore_Pin(PIN_STORE_PATH, "hub.example.com:7227", HUB_FINGERPRINT);
+    umask(previous);
+    inspectStore();
+}
+
+static void pinTrackingInode(void)
+{
+    store_inode_before = storeInode();
+    pinned = PinStore_Pin(PIN_STORE_PATH, "other.example.com:7227", OTHER_FINGERPRINT);
+    store_inode_after = storeInode();
+    inspectStore();
+}
+
+static void pinWithReplacementBlocked(void)
+{
+    mkdir(REPLACEMENT_PATH, OWNER_ONLY_MODE | S_IXUSR);
+    pinned = PinStore_Pin(PIN_STORE_PATH, "other.example.com:7227", OTHER_FINGERPRINT);
+    rmdir(REPLACEMENT_PATH);
+    inspectStore();
+}
+
+static void pinWithStoreUnreadable(void)
+{
+    chmod(PIN_STORE_PATH, UNREADABLE_MODE);
+    pinned = PinStore_Pin(PIN_STORE_PATH, "other.example.com:7227", OTHER_FINGERPRINT);
+    chmod(PIN_STORE_PATH, OWNER_ONLY_MODE);
+    inspectStore();
+}
+
+static void inspectStore(void)
+{
+    struct stat status;
+    FILE *file = std::fopen(PIN_STORE_PATH, "r");
+    size_t length = std::fread(store_content, 1, sizeof(store_content) - 1, file);
+
+    store_content[length] = '\0';
+    std::fclose(file);
+    stat(PIN_STORE_PATH, &status);
+    store_mode = status.st_mode & PERMISSION_BITS;
+    replacement_left = access(REPLACEMENT_PATH, F_OK) == 0;
+}
+
+static ino_t storeInode(void)
+{
+    struct stat status;
+
+    stat(PIN_STORE_PATH, &status);
+    return status.st_ino;
 }

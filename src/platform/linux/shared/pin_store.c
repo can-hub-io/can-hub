@@ -1,13 +1,13 @@
 #include "platform/linux/shared/pin_store.h"
 
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
-#include <sys/stat.h>
+#include "platform/linux/shared/durable_file.h"
 
 #define LINE_BUFFER_SIZE 2048
-#define PIN_FILE_MODE 0600
 #define FINGERPRINT_HEX_LENGTH (PIN_STORE_FINGERPRINT_HEX_SIZE - 1)
 #define KEY_SEPARATOR ','
 #define REWRITE_SUFFIX ".tmp"
@@ -23,10 +23,8 @@ static char lowercase(char character);
 static bool isHexDigit(char character);
 static bool readEntry(FILE *file, char *line, PinEntry *entry, bool *parsed);
 static bool hasKey(const char *keys, const char *key);
-static bool appendEntry(const char *path, const char *key, const char *fingerprint_hex);
-static bool addKeyToEntry(const char *path, const char *key, const char *fingerprint_hex);
 static bool copyWithKeyAdded(FILE *source, FILE *target, const char *key, const char *fingerprint_hex);
-static bool replaceFile(const char *path, const char *replacement);
+static bool writePinned(const char *path, FILE *target, const char *key, const char *fingerprint_hex);
 
 /* ---------- public ---------- */
 
@@ -135,11 +133,21 @@ bool PinStore_IsEmpty(const char *path)
 
 bool PinStore_Pin(const char *path, const char *key, const char *fingerprint_hex)
 {
-    if (PinStore_KnowsFingerprint(path, fingerprint_hex) && addKeyToEntry(path, key, fingerprint_hex)) {
-        return true;
+    char replacement_path[REWRITE_PATH_MAX];
+    FILE *replacement;
+
+    snprintf(replacement_path, sizeof(replacement_path), "%s%s", path, REWRITE_SUFFIX);
+    replacement = DurableFile_CreateReplacement(replacement_path);
+    if (replacement == NULL) {
+        return false;
+    }
+    if (!writePinned(path, replacement, key, fingerprint_hex)) {
+        fclose(replacement);
+        remove(replacement_path);
+        return false;
     }
 
-    return appendEntry(path, key, fingerprint_hex);
+    return DurableFile_Commit(replacement, replacement_path, path);
 }
 
 /* ---------- private ---------- */
@@ -190,57 +198,13 @@ static bool hasKey(const char *keys, const char *key)
     return false;
 }
 
-static bool appendEntry(const char *path, const char *key, const char *fingerprint_hex)
-{
-    FILE *file = fopen(path, "a");
-    int32_t written;
-
-    if (file == NULL) {
-        return false;
-    }
-
-    written = fprintf(file, "%s %s\n", key, fingerprint_hex);
-    fclose(file);
-    chmod(path, PIN_FILE_MODE);
-
-    return written > 0;
-}
-
-static bool addKeyToEntry(const char *path, const char *key, const char *fingerprint_hex)
-{
-    char replacement[REWRITE_PATH_MAX];
-    FILE *source;
-    FILE *target;
-    bool added;
-
-    snprintf(replacement, sizeof(replacement), "%s%s", path, REWRITE_SUFFIX);
-    source = fopen(path, "r");
-    if (source == NULL) {
-        return false;
-    }
-    target = fopen(replacement, "w");
-    if (target == NULL) {
-        fclose(source);
-        return false;
-    }
-    chmod(replacement, PIN_FILE_MODE);
-
-    added = copyWithKeyAdded(source, target, key, fingerprint_hex);
-    fclose(source);
-    if (fclose(target) != 0 || !added) {
-        remove(replacement);
-        return false;
-    }
-
-    return replaceFile(path, replacement);
-}
-
 static bool copyWithKeyAdded(FILE *source, FILE *target, const char *key, const char *fingerprint_hex)
 {
     char line[LINE_BUFFER_SIZE];
     PinEntry entry;
     bool parsed;
     bool added = false;
+    bool line_ended = true;
 
     while (readEntry(source, line, &entry, &parsed)) {
         if (!added && parsed && strcmp(entry.fingerprint, fingerprint_hex) == 0
@@ -250,17 +214,30 @@ static bool copyWithKeyAdded(FILE *source, FILE *target, const char *key, const 
             continue;
         }
         fputs(line, target);
+        line_ended = strchr(line, '\n') != NULL;
+    }
+    if (!line_ended) {
+        fputc('\n', target);
     }
 
     return added;
 }
 
-static bool replaceFile(const char *path, const char *replacement)
+static bool writePinned(const char *path, FILE *target, const char *key, const char *fingerprint_hex)
 {
-    if (rename(replacement, path) == 0) {
-        return true;
+    FILE *source = fopen(path, "r");
+    bool added = false;
+
+    if (source == NULL && errno != ENOENT) {
+        return false;
+    }
+    if (source != NULL) {
+        added = copyWithKeyAdded(source, target, key, fingerprint_hex);
+        fclose(source);
+    }
+    if (!added) {
+        fprintf(target, "%s %s\n", key, fingerprint_hex);
     }
 
-    remove(path);
-    return rename(replacement, path) == 0;
+    return ferror(target) == 0;
 }

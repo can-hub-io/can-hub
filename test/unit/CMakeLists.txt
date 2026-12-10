@@ -315,6 +315,7 @@ add_unit_test(test_pin_store
     SOURCES
         platform/test_pin_store.cpp
         ${ROOT_SRC_DIR}/platform/linux/shared/pin_store.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/durable_file.c
 )
 
 add_unit_test(test_tls_channel
@@ -324,6 +325,7 @@ add_unit_test(test_tls_channel
         ${ROOT_SRC_DIR}/platform/linux/tls/tls_client_security.c
         ${ROOT_SRC_DIR}/platform/linux/tls/tls_server_security.c
         ${ROOT_SRC_DIR}/platform/linux/shared/pin_store.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/durable_file.c
         ${ROOT_SRC_DIR}/platform/linux/shared/pinned_server_verifier.c
         ${ROOT_SRC_DIR}/platform/linux/shared/tls_defaults.c
         ${ROOT_SRC_DIR}/platform/linux/shared/tls_identity.c
