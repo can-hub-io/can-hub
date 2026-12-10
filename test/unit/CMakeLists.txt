@@ -221,6 +221,7 @@ add_unit_test(test_epoll_registry
     SOURCES
         platform/test_epoll_registry.cpp
         ${ROOT_SRC_DIR}/platform/linux/shared/epoll_registry.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/log.c
 )
 
 add_unit_test(test_tcp_client_transport
