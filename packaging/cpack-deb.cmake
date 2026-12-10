@@ -16,7 +16,7 @@ set(CMAKE_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
 install(TARGETS can-hub RUNTIME DESTINATION bin COMPONENT hub)
 install(
     FILES ${CMAKE_CURRENT_SOURCE_DIR}/packaging/systemd/can-hub.service
-    DESTINATION /lib/systemd/system
+    DESTINATION /usr/lib/systemd/system
     COMPONENT hub
 )
 install(
@@ -28,7 +28,7 @@ install(
 install(TARGETS can-hub-agent RUNTIME DESTINATION bin COMPONENT agent)
 install(
     FILES ${CMAKE_CURRENT_SOURCE_DIR}/packaging/systemd/can-hub-agent.service
-    DESTINATION /lib/systemd/system
+    DESTINATION /usr/lib/systemd/system
     COMPONENT agent
 )
 install(
@@ -74,7 +74,7 @@ endif()
 install(PROGRAMS ${_can_hub_web_binary} DESTINATION bin COMPONENT hub)
 install(
     FILES ${CMAKE_CURRENT_SOURCE_DIR}/packaging/systemd/can-hub-web.service
-    DESTINATION /lib/systemd/system
+    DESTINATION /usr/lib/systemd/system
     COMPONENT hub
 )
 install(
@@ -116,7 +116,7 @@ install(
 )
 install(
     FILES ${CMAKE_CURRENT_SOURCE_DIR}/packaging/systemd/can-hub-socketcand.service
-    DESTINATION /lib/systemd/system
+    DESTINATION /usr/lib/systemd/system
     COMPONENT client
 )
 install(
