@@ -261,6 +261,22 @@ add_unit_test(test_descriptor_limit
         ${ROOT_SRC_DIR}/platform/linux/shared/descriptor_limit.c
 )
 
+add_unit_test(test_tcp_server_transport
+    SOURCES
+        platform/test_tcp_server_transport.cpp
+        ${ROOT_SRC_DIR}/platform/linux/tcp/tcp_server_transport.c
+        ${ROOT_SRC_DIR}/platform/linux/tcp/tcp_channel.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/accept_reserve.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/listen_endpoint.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/message_framer.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tcp_keepalive.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/log.c
+        ${ROOT_SRC_DIR}/platform/linux/clock/clock.c
+        ${ROOT_SRC_DIR}/shared/slot_index.c
+        ${ROOT_SRC_DIR}/protocol/message_header.c
+        ${ROOT_SRC_DIR}/protocol/wire.c
+)
+
 add_unit_test(test_tcp_keepalive
     SOURCES
         platform/test_tcp_keepalive.cpp
