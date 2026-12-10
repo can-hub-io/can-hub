@@ -80,6 +80,7 @@ static void fillRegistryWithAgents(bool with_fingerprints);
 static void registerFullAgentAt(uint32_t index, const char *fingerprint, uint64_t now_us);
 static void connectClientAt(uint32_t peer_id, const char *fingerprint, uint64_t now_us);
 static void listRejected(AdminRejectedReplyMessage *reply);
+static void sendPinAdd(const char *agent_name, const char *fingerprint, uint8_t flags);
 
 static void connectPeer(uint32_t peer_id, const char *fingerprint, bool local)
 {
@@ -570,6 +571,31 @@ describe("broker", []() {
             expect((const char *)identity_store.names[0]).toBe("truck42");
             expect((const char *)identity_store.fingerprints[0]).toBe(TRUCK_FINGERPRINT);
             expect(identity_store.enrolled[0]).toBe(true);
+        });
+
+        it("re-keys a name pinned to another fingerprint when the admin asks to replace it", []() {
+            uint8_t reply_type;
+            AdminPinAddReplyMessage reply;
+
+            IdentityStoreMock_Preload(&identity_store, "truck42", OTHER_FINGERPRINT);
+            sendPinAdd("truck42", TRUCK_FINGERPRINT, ADMIN_PIN_ADD_FLAG_REPLACE);
+            reply_type = lastReply(&reply, AdminPinAddReplyMessage_Decode);
+
+            expect(reply_type).toBe(kMESSAGE_TYPE_ADMIN_PIN_ADD_REPLY);
+            expect(reply.status).toBe(ADMIN_STATUS_OK);
+            expect((const char *)identity_store.fingerprints[0]).toBe(TRUCK_FINGERPRINT);
+            expect(identity_store.enrolled[0]).toBe(true);
+        });
+
+        it("refuses a name pinned to another fingerprint without the replace flag", []() {
+            AdminPinAddReplyMessage reply;
+
+            IdentityStoreMock_Preload(&identity_store, "truck42", OTHER_FINGERPRINT);
+            sendPinAdd("truck42", TRUCK_FINGERPRINT, 0);
+            lastReply(&reply, AdminPinAddReplyMessage_Decode);
+
+            expect(reply.status).toBe(ADMIN_STATUS_PIN_FAILED);
+            expect((const char *)identity_store.fingerprints[0]).toBe(OTHER_FINGERPRINT);
         });
     });
 
@@ -2904,4 +2930,18 @@ static void registerFullAgentAt(uint32_t index, const char *fingerprint, uint64_
     events.on_peer_control(events.context, FULL_AGENT_BASE + index, encoded, encoded_size, now_us);
     encoded_size = RegisterMessage_Encode(&registration, encoded, sizeof(encoded));
     events.on_peer_control(events.context, FULL_AGENT_BASE + index, encoded, encoded_size, now_us);
+}
+
+static void sendPinAdd(const char *agent_name, const char *fingerprint, uint8_t flags)
+{
+    AdminPinAddMessage request;
+    uint8_t encoded[256];
+    size_t encoded_size;
+
+    memset(&request, 0, sizeof(request));
+    snprintf(request.agent_name, sizeof(request.agent_name), "%s", agent_name);
+    snprintf(request.fingerprint_hex, sizeof(request.fingerprint_hex), "%s", fingerprint);
+    request.flags = flags;
+    encoded_size = AdminPinAddMessage_Encode(&request, encoded, sizeof(encoded));
+    sendControlFrom(ADMIN_PEER, encoded, encoded_size);
 }

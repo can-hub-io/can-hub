@@ -9,6 +9,7 @@ static uint32_t mockCountFirstContact(void *context);
 static bool mockPin(void *context, const char *agent_name, const char *fingerprint_hex);
 static bool mockEnroll(void *context, const char *agent_name, const char *fingerprint_hex);
 static void addEntry(IdentityStoreMock *self, const char *agent_name, const char *fingerprint_hex, bool enrolled);
+static bool mockReplace(void *context, const char *agent_name, const char *fingerprint_hex);
 static bool mockForget(void *context, const char *agent_name);
 static uint8_t mockList(void *context, uint16_t offset, IdentityPin *pins, uint8_t max_pins, bool *more);
 
@@ -21,6 +22,7 @@ void IdentityStoreMock_Reset(IdentityStoreMock *self)
     self->port.count_first_contact = mockCountFirstContact;
     self->port.pin = mockPin;
     self->port.enroll = mockEnroll;
+    self->port.replace = mockReplace;
     self->port.forget = mockForget;
     self->port.list = mockList;
     self->pin_result = true;
@@ -103,6 +105,28 @@ static bool mockEnroll(void *context, const char *agent_name, const char *finger
         if (strcmp(self->names[i], agent_name) == 0) {
             self->enrolled[i] = strcmp(self->fingerprints[i], fingerprint_hex) == 0;
             return self->enrolled[i];
+        }
+    }
+
+    addEntry(self, agent_name, fingerprint_hex, true);
+
+    return true;
+}
+
+static bool mockReplace(void *context, const char *agent_name, const char *fingerprint_hex)
+{
+    IdentityStoreMock *self = context;
+    int i;
+
+    self->replace_calls++;
+    if (!self->pin_result) {
+        return false;
+    }
+    for(i=0; i<self->entry_count; i++) {
+        if (strcmp(self->names[i], agent_name) == 0) {
+            snprintf(self->fingerprints[i], sizeof(self->fingerprints[i]), "%s", fingerprint_hex);
+            self->enrolled[i] = true;
+            return true;
         }
     }
 

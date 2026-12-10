@@ -23,6 +23,7 @@
 #define ADMIN_FORGET_REPLY_BODY_SIZE 4
 #define ADMIN_PIN_ADD_BODY_SIZE 196
 #define ADMIN_PIN_ADD_REPLY_BODY_SIZE 4
+#define ADMIN_PIN_ADD_FLAG_REPLACE 0x01
 #define ADMIN_ACL_SET_BODY_SIZE 212
 #define ADMIN_ACL_SET_REPLY_BODY_SIZE 4
 #define ADMIN_ACL_REVOKE_BODY_SIZE 212
@@ -233,6 +234,7 @@ typedef struct {
 typedef struct {
     char agent_name[REGISTER_AGENT_NAME_SIZE];
     char fingerprint_hex[ADMIN_FINGERPRINT_HEX_SIZE];
+    uint8_t flags;
 } AdminPinAddMessage;
 
 typedef struct {

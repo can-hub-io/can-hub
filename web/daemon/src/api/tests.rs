@@ -239,3 +239,17 @@ async fn responses_carry_security_headers() {
 async fn router_builds_without_route_conflicts() {
     let _ = router(make_state(), None);
 }
+
+#[tokio::test]
+async fn replacing_a_pin_needs_the_pins_permission() {
+    let state = make_state();
+    let pinner = seed_session(&state, "pinner", &[Permission::PinsManage]);
+    let viewer = seed_session(&state, "viewer", &[Permission::ViewsRead]);
+    let body = r#"{"fingerprintHex":"ab12cd"}"#;
+
+    let as_pinner = status_of(state.clone(), json_with_session(Method::PUT, "/api/pins/truck42", &pinner, body)).await;
+    let as_viewer = status_of(state, json_with_session(Method::PUT, "/api/pins/truck42", &viewer, body)).await;
+
+    assert_eq!(as_pinner, StatusCode::BAD_GATEWAY);
+    assert_eq!(as_viewer, StatusCode::FORBIDDEN);
+}

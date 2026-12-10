@@ -329,6 +329,19 @@ describe("admin_pin_add_message", []() {
         expect((const char *)decoded.fingerprint_hex).toBe(FINGERPRINT);
     });
 
+    it("round-trips the replace flag at its offset", []() {
+        AdminPinAddMessage request = { "truck42", FINGERPRINT, ADMIN_PIN_ADD_FLAG_REPLACE };
+        AdminPinAddMessage decoded;
+        uint8_t buffer[256];
+        size_t encoded_size;
+
+        encoded_size = AdminPinAddMessage_Encode(&request, buffer, sizeof(buffer));
+        AdminPinAddMessage_Decode(&decoded, buffer + MESSAGE_HEADER_SIZE, encoded_size - MESSAGE_HEADER_SIZE);
+
+        expect(buffer[197]).toBe((uint8_t)ADMIN_PIN_ADD_FLAG_REPLACE);
+        expect(decoded.flags).toBe((uint8_t)ADMIN_PIN_ADD_FLAG_REPLACE);
+    });
+
     it("rejects encoding an empty name or fingerprint", []() {
         AdminPinAddMessage no_name = { "", FINGERPRINT };
         AdminPinAddMessage no_fp = { "truck42", "" };

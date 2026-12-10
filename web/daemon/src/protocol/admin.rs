@@ -473,14 +473,19 @@ pub fn encode_configure(
     out
 }
 
+/// ADMIN_PIN_ADD flags @197, bit 0: pin the fingerprint even if the name holds
+/// another, in one step.
+pub const PIN_ADD_FLAG_REPLACE: u8 = 0x01;
+
 /// ADMIN_PIN_ADD (total 200): authorize an agent fingerprint.
 /// Body layout from `src/protocol/admin_message.c`: agent_name[128] @4,
-/// fingerprint_hex[65] @132, 3 reserved.
-pub fn encode_pin_add(agent_name: &str, fingerprint_hex: &str) -> [u8; 200] {
+/// fingerprint_hex[65] @132, flags @197, 2 reserved.
+pub fn encode_pin_add(agent_name: &str, fingerprint_hex: &str, flags: u8) -> [u8; 200] {
     let mut out = [0u8; 200];
     Header::write(&mut out, MessageType::AdminPinAdd, 0, 196);
     write_fixed_str(&mut out, 4, AGENT_NAME_SIZE, agent_name);
     write_fixed_str(&mut out, 132, FINGERPRINT_SIZE, fingerprint_hex);
+    out[197] = flags;
     out
 }
 
@@ -1152,11 +1157,18 @@ mod tests {
 
     #[test]
     fn pin_add_request_layout() {
-        let request = encode_pin_add("truck42", "ab12cd");
+        let request = encode_pin_add("truck42", "ab12cd", 0);
         assert_eq!(request.len(), 200);
         assert_eq!(request[0], MessageType::AdminPinAdd as u8);
         assert_eq!(read_fixed_str(&request, 4, AGENT_NAME_SIZE), "truck42");
         assert_eq!(read_fixed_str(&request, 132, FINGERPRINT_SIZE), "ab12cd");
+        assert_eq!(request[197], 0);
+    }
+
+    #[test]
+    fn pin_replace_request_sets_the_replace_flag() {
+        let request = encode_pin_add("truck42", "ab12cd", PIN_ADD_FLAG_REPLACE);
+        assert_eq!(request[197], PIN_ADD_FLAG_REPLACE);
     }
 
     #[test]

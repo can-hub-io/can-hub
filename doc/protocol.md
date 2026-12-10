@@ -433,7 +433,10 @@ ADMIN_FORGET_REPLY (total 8)
 ADMIN_PIN_ADD (total 200)
 @4   agent_name char[128]
 @132 fingerprint_hex char[65]  (sha256 hex, NUL-terminated)
-@197 reserved u8[3]
+@197 flags u8  (bit 0 replace: pin this fingerprint even if the name holds
+               another, in one step; without it a name pinned to another
+               fingerprint is refused)
+@198 reserved u8[2]
 
 ADMIN_PIN_ADD_REPLY (total 8)
 @4   status u8 (0 ok, non-zero: rejected)

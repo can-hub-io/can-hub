@@ -112,6 +112,32 @@ describe("identity_database", []() {
         expect(port->knows(port->context, OTHER_FINGERPRINT)).toBe(false);
     });
 
+    it("replaces the fingerprint of a name pinned to another one in one step", []() {
+        char fingerprint[IDENTITY_FINGERPRINT_HEX_SIZE];
+        bool replaced;
+
+        port->pin(port->context, "truck42", TRUCK_FINGERPRINT);
+        replaced = port->replace(port->context, "truck42", OTHER_FINGERPRINT);
+        port->lookup(port->context, "truck42", fingerprint);
+
+        expect(replaced).toBe(true);
+        expect((const char *)fingerprint).toBe(OTHER_FINGERPRINT);
+        expect(port->knows(port->context, OTHER_FINGERPRINT)).toBe(true);
+        expect(port->knows(port->context, TRUCK_FINGERPRINT)).toBe(false);
+    });
+
+    it("pins and enrolls a name nobody held when asked to replace it", []() {
+        char fingerprint[IDENTITY_FINGERPRINT_HEX_SIZE];
+        bool replaced;
+
+        replaced = port->replace(port->context, "truck42", TRUCK_FINGERPRINT);
+        port->lookup(port->context, "truck42", fingerprint);
+
+        expect(replaced).toBe(true);
+        expect((const char *)fingerprint).toBe(TRUCK_FINGERPRINT);
+        expect(port->knows(port->context, TRUCK_FINGERPRINT)).toBe(true);
+    });
+
     it("rejects pinning an already pinned name", []() {
         port->pin(port->context, "truck42", TRUCK_FINGERPRINT);
 

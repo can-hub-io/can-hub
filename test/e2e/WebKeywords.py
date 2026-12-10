@@ -101,6 +101,13 @@ class WebKeywords:
     def groups_in(self, result):
         return sum(1 for interface in result.json if interface["agentName"] == GROUP_AGENT_NAME)
 
+    @keyword("Fingerprint Pinned For ${name} In ${result}")
+    def fingerprint_pinned_for(self, name, result):
+        for pin in result.json:
+            if pin["agentName"] == name:
+                return pin["fingerprintHex"]
+        raise AssertionError(f"no pin for {name}")
+
     @keyword("Change Password Of ${target} From ${current} To ${new}")
     def change_password(self, target, current, new):
         return self._rest(target).post(

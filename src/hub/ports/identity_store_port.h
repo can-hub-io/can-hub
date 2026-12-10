@@ -10,6 +10,7 @@
  * TLS fingerprint of an agent name on first registration and rejects later
  * registrations whose fingerprint differs. The admin plane enrolls, lists and
  * forgets pins through the same port; only an enrolled fingerprint is known,
+ * and replace re-keys a name in one step so it is never left unpinned,
  * since anyone can be pinned on first contact. The platform decides where the
  * pins live (SQLite on the hub).
  */
@@ -28,6 +29,7 @@ typedef struct {
     uint32_t (*count_first_contact)(void *context);
     bool (*pin)(void *context, const char *agent_name, const char *fingerprint_hex);
     bool (*enroll)(void *context, const char *agent_name, const char *fingerprint_hex);
+    bool (*replace)(void *context, const char *agent_name, const char *fingerprint_hex);
     bool (*forget)(void *context, const char *agent_name);
     uint8_t (*list)(void *context, uint16_t offset, IdentityPin *pins, uint8_t max_pins, bool *more);
 } IdentityStorePort;

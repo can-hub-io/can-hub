@@ -292,6 +292,8 @@ export const api = {
   kickAgent: (name: string) => send(`/api/agents/${encodeURIComponent(name)}/kick`, 'POST'),
   pinAdd: (agentName: string, fingerprintHex: string) =>
     send('/api/pins', 'POST', { agentName, fingerprintHex }),
+  pinReplace: (name: string, fingerprintHex: string) =>
+    send(`/api/pins/${encodeURIComponent(name)}`, 'PUT', { fingerprintHex }),
   pinDelete: (name: string) => send(`/api/pins/${encodeURIComponent(name)}`, 'DELETE'),
   aclSet: (fingerprintHex: string, agentName: string, interfaceName: string, level: AclLevel) =>
     send('/api/acls', 'POST', { fingerprintHex, agentName, interfaceName, level }),

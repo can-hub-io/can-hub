@@ -42,6 +42,12 @@ pub(crate) struct PinAddBody {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct PinReplaceBody {
+    pub fingerprint_hex: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct AclBody {
     pub fingerprint_hex: String,
     pub agent_name: String,

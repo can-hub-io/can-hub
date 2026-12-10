@@ -91,10 +91,7 @@ function RejectedAction({ rejected, allowAcl, pending, run, onGrant }: {
         description="The hub knows this agent under another fingerprint. Replace it only if you re-keyed the device yourself: an impostor claiming the name looks exactly like this."
         confirmLabel="Replace pin"
         destructive
-        onConfirm={() => run(async () => {
-          await api.pinDelete(rejected.name)
-          await api.pinAdd(rejected.name, rejected.fingerprintHex)
-        }, `Pin for ${rejected.name} replaced`)}
+        onConfirm={() => run(() => api.pinReplace(rejected.name, rejected.fingerprintHex), `Pin for ${rejected.name} replaced`)}
       >
         Replace pin
       </ConfirmButton>

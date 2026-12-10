@@ -80,6 +80,7 @@ static bool storeKnows(void *context, const char *fingerprint_hex);
 static uint32_t storeCountFirstContact(void *context);
 static bool storePin(void *context, const char *agent_name, const char *fingerprint_hex);
 static bool storeEnroll(void *context, const char *agent_name, const char *fingerprint_hex);
+static bool storeReplace(void *context, const char *agent_name, const char *fingerprint_hex);
 static bool storeForget(void *context, const char *agent_name);
 static uint8_t storeList(void *context, uint16_t offset, IdentityPin *pins, uint8_t max_pins, bool *more);
 static bool insertPin(IdentityDatabase *self, const char *sql, const char *agent_name, const char *fingerprint_hex);
@@ -124,6 +125,7 @@ bool IdentityDatabase_Open(IdentityDatabase *self, const char *path)
     self->identity_port.count_first_contact = storeCountFirstContact;
     self->identity_port.pin = storePin;
     self->identity_port.enroll = storeEnroll;
+    self->identity_port.replace = storeReplace;
     self->identity_port.forget = storeForget;
     self->identity_port.list = storeList;
     self->authorization_port.context = self;
@@ -384,6 +386,22 @@ static bool storeEnroll(void *context, const char *agent_name, const char *finge
     );
 
     return enrolled && sqlite3_changes(self->database) > 0;
+}
+
+static bool storeReplace(void *context, const char *agent_name, const char *fingerprint_hex)
+{
+    IdentityDatabase *self = context;
+    bool replaced;
+
+    replaced = insertPin(
+        self,
+        "INSERT INTO agent_identities (name, fingerprint, enrolled_by_admin) VALUES (?1, ?2, 1)"
+        " ON CONFLICT (name) DO UPDATE SET fingerprint = excluded.fingerprint, enrolled_by_admin = 1",
+        agent_name,
+        fingerprint_hex
+    );
+
+    return replaced && sqlite3_changes(self->database) > 0;
 }
 
 static bool storeForget(void *context, const char *agent_name)

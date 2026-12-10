@@ -40,6 +40,7 @@
 
 #define PIN_ENTRY_AGENT_NAME_OFFSET 0
 #define PIN_ENTRY_FINGERPRINT_OFFSET 128
+#define PIN_ADD_FLAGS_OFFSET 193
 
 #define PEER_ID_OFFSET 0
 #define FILTER_NAME_OFFSET 4
@@ -612,6 +613,7 @@ size_t AdminPinAddMessage_Encode(const AdminPinAddMessage *self, uint8_t *buffer
 
     memcpy(body + PIN_ENTRY_AGENT_NAME_OFFSET, self->agent_name, strlen(self->agent_name));
     memcpy(body + PIN_ENTRY_FINGERPRINT_OFFSET, self->fingerprint_hex, strlen(self->fingerprint_hex));
+    body[PIN_ADD_FLAGS_OFFSET] = self->flags;
 
     return total_size;
 }
@@ -626,6 +628,7 @@ bool AdminPinAddMessage_Decode(AdminPinAddMessage *self, const uint8_t *payload,
     self->agent_name[REGISTER_AGENT_NAME_SIZE - 1] = '\0';
     memcpy(self->fingerprint_hex, payload + PIN_ENTRY_FINGERPRINT_OFFSET, ADMIN_FINGERPRINT_HEX_SIZE);
     self->fingerprint_hex[ADMIN_FINGERPRINT_HEX_SIZE - 1] = '\0';
+    self->flags = payload[PIN_ADD_FLAGS_OFFSET];
 
     return self->agent_name[0] != '\0' && self->fingerprint_hex[0] != '\0';
 }
