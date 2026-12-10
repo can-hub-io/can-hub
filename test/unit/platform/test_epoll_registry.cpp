@@ -1,5 +1,6 @@
 #include <cest>
 
+#include <fcntl.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -19,6 +20,7 @@ static int32_t served_fd;
 static int32_t remote_fd;
 
 static void connectPeer(void);
+static int32_t openRegularFile(void);
 static void disconnectPeer(void);
 static int32_t readableEvents(void);
 
@@ -71,6 +73,23 @@ describe("epoll_registry", []() {
 
         expect(event_count).toBe(1);
     });
+
+    it("retries a registration the kernel refused once the slot holds a pollable socket", []() {
+        int32_t unpollable_fd;
+        int32_t event_count;
+
+        disconnectPeer();
+        unpollable_fd = openRegularFile();
+        EpollRegistry_SyncOccupiedSlot(&registry, PEER_SLOT, FIRST_PEER, unpollable_fd, EPOLLIN, PEER_SLOT);
+        close(unpollable_fd);
+        connectPeer();
+
+        EpollRegistry_SyncOccupiedSlot(&registry, PEER_SLOT, FIRST_PEER, served_fd, EPOLLIN, PEER_SLOT);
+        event_count = readableEvents();
+
+        expect(served_fd).toBe(unpollable_fd);
+        expect(event_count).toBe(1);
+    });
 });
 
 static void connectPeer(void)
@@ -80,6 +99,11 @@ static void connectPeer(void)
     socketpair(AF_UNIX, SOCK_STREAM, 0, pair);
     served_fd = pair[0];
     remote_fd = pair[1];
+}
+
+static int32_t openRegularFile(void)
+{
+    return open("/proc/self/exe", O_RDONLY);
 }
 
 static void disconnectPeer(void)
