@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react'
 import { useAction, usePolling } from '../hooks'
+import { PollError } from './ui/poll-error'
 import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
 
 export interface Column<T> {
@@ -14,13 +15,20 @@ export function DataView<T>({ fetcher, columns, rowKey, actions }: {
   rowKey: (row: T) => string | number
   actions?: (row: T, run: (action: () => Promise<void>, done?: string) => void, pending: boolean) => ReactNode
 }) {
-  const { data, error, refresh } = usePolling(fetcher)
+  const { data, error, updatedAt, refresh } = usePolling(fetcher)
   const action = useAction(refresh)
-  if (error) return <p className="text-sm text-red-600">{error}</p>
-  if (!data) return <p className="text-gray-500">Loading…</p>
-  if (data.length === 0) return <p className="text-gray-500">None.</p>
+  if (!data) return error ? <PollError error={error} updatedAt={updatedAt} /> : <p className="text-gray-500">Loading…</p>
+  if (data.length === 0) {
+    return (
+      <div className="space-y-3">
+        <PollError error={error} updatedAt={updatedAt} />
+        <p className="text-gray-500">None.</p>
+      </div>
+    )
+  }
   return (
     <div className="space-y-3">
+      <PollError error={error} updatedAt={updatedAt} />
       {action.error && <p className="text-sm text-red-600">{action.error}</p>}
       <Table>
         <Thead>

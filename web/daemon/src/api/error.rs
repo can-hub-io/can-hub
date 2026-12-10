@@ -1,5 +1,7 @@
 //! The API error type and its mapping to HTTP responses.
 
+use std::io::ErrorKind;
+
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -39,7 +41,7 @@ impl From<StoreError> for ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (code, message) = match self {
-            ApiError::Hub(error) => (StatusCode::BAD_GATEWAY, format!("hub unreachable: {error:?}")),
+            ApiError::Hub(error) => hub_failure(error),
             ApiError::Internal(detail) => (StatusCode::INTERNAL_SERVER_ERROR, detail),
             ApiError::BadRequest(detail) => (StatusCode::BAD_REQUEST, detail),
             ApiError::HubRejected(status) => {
@@ -58,6 +60,24 @@ impl IntoResponse for ApiError {
 #[derive(Serialize)]
 pub(crate) struct ErrorBody {
     pub error: String,
+}
+
+/// The hub's I/O error stays in the daemon log; the panel gets what it means.
+fn hub_failure(error: AdminClientError) -> (StatusCode, String) {
+    tracing::warn!(?error, "hub request failed");
+    (StatusCode::BAD_GATEWAY, hub_reason(&error).to_string())
+}
+
+fn hub_reason(error: &AdminClientError) -> &'static str {
+    match error {
+        AdminClientError::Io(io) => match io.kind() {
+            ErrorKind::NotFound => "hub socket not found",
+            ErrorKind::ConnectionRefused => "hub is not running",
+            ErrorKind::PermissionDenied => "no permission to open the hub socket",
+            _ => "hub not responding",
+        },
+        AdminClientError::Decode(_) | AdminClientError::TooManyPages => "hub sent a reply the panel cannot read",
+    }
 }
 
 fn bridge_failure(status: u8) -> (StatusCode, String) {
@@ -91,4 +111,41 @@ fn configure_failure(status: u8, detail: String) -> (StatusCode, String) {
         return (code, reason.to_string());
     }
     (code, format!("{reason}: {detail}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io;
+
+    fn reason_for(kind: ErrorKind) -> &'static str {
+        hub_reason(&AdminClientError::Io(io::Error::from(kind)))
+    }
+
+    #[test]
+    fn missing_socket_is_named() {
+        assert_eq!(reason_for(ErrorKind::NotFound), "hub socket not found");
+    }
+
+    #[test]
+    fn refused_socket_means_no_hub() {
+        assert_eq!(reason_for(ErrorKind::ConnectionRefused), "hub is not running");
+    }
+
+    #[test]
+    fn a_timeout_reads_as_not_responding() {
+        assert_eq!(reason_for(ErrorKind::WouldBlock), "hub not responding");
+        assert_eq!(reason_for(ErrorKind::TimedOut), "hub not responding");
+    }
+
+    #[test]
+    fn hub_failure_is_a_bad_gateway_without_internals() {
+        let error = AdminClientError::Io(io::Error::from_raw_os_error(11));
+
+        let (code, message) = hub_failure(error);
+
+        assert_eq!(code, StatusCode::BAD_GATEWAY);
+        assert!(!message.contains("Os {"));
+        assert!(!message.contains("Io("));
+    }
 }

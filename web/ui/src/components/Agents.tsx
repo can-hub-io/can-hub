@@ -5,6 +5,7 @@ import { Fingerprint } from './ui/fingerprint'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ConfirmButton } from './ui/confirm'
+import { PollError } from './ui/poll-error'
 import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
 
 export function Agents({ permissions }: { permissions: string[] }) {
@@ -18,13 +19,20 @@ export function Agents({ permissions }: { permissions: string[] }) {
   const allowPin = can(permissions, PERMISSION.pinsManage)
   const pinned = new Set((pins.data ?? []).map((p) => p.fingerprintHex))
 
-  if (agents.error) return <p className="text-sm text-red-600">{agents.error}</p>
-  if (!agents.data) return <p className="text-gray-500">Loading…</p>
-  if (agents.data.length === 0) return <p className="text-gray-500">None.</p>
+  if (!agents.data) return agents.error ? <PollError error={agents.error} updatedAt={agents.updatedAt} /> : <p className="text-gray-500">Loading…</p>
+  if (agents.data.length === 0) {
+    return (
+      <div className="space-y-3">
+        <PollError error={agents.error} updatedAt={agents.updatedAt} />
+        <p className="text-gray-500">None.</p>
+      </div>
+    )
+  }
 
   const showActions = allowKick || allowPin
   return (
     <div className="space-y-3">
+      <PollError error={agents.error} updatedAt={agents.updatedAt} />
       {action.error && <p className="text-sm text-red-600">{action.error}</p>}
       <Table>
         <Thead>

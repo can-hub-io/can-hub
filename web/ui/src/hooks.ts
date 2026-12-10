@@ -24,10 +24,12 @@ export function useAuth() {
   return { state, reload }
 }
 
-// Poll a fetcher on an interval, exposing the latest data and any error.
+// Poll a fetcher on an interval, exposing the latest data, any error and when
+// the data last arrived (a failed poll keeps the previous data).
 export function usePolling<T>(fetcher: () => Promise<T>, intervalMs = 2000) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null)
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
@@ -38,6 +40,7 @@ export function usePolling<T>(fetcher: () => Promise<T>, intervalMs = 2000) {
         if (active) {
           setData(result)
           setError(null)
+          setUpdatedAt(Date.now())
         }
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : String(cause))
@@ -53,7 +56,7 @@ export function usePolling<T>(fetcher: () => Promise<T>, intervalMs = 2000) {
 
   // Trigger an immediate reload (e.g. after a mutating action).
   const refresh = useCallback(() => setVersion((v) => v + 1), [])
-  return { data, error, refresh }
+  return { data, error, updatedAt, refresh }
 }
 
 // Run a mutating action, surfacing failures as an inline error string instead

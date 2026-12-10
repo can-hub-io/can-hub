@@ -6,13 +6,14 @@ import { Button } from './ui/button'
 import { ConfirmButton } from './ui/confirm'
 import { Input } from './ui/input'
 import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
+import { PollError } from './ui/poll-error'
 
 const FINGERPRINT_HEX_LENGTH = 64
 
 const isFingerprint = (text: string) => new RegExp(`^[0-9a-f]{${FINGERPRINT_HEX_LENGTH}}$`).test(text.toLowerCase())
 
 export function Pins() {
-  const { data, error, refresh } = usePolling(api.pins)
+  const { data, error, updatedAt, refresh } = usePolling(api.pins)
   const action = useAction(refresh)
   const [name, setName] = useState('')
   const [fingerprint, setFingerprint] = useState('')
@@ -32,7 +33,7 @@ export function Pins() {
 
   return (
     <div className="space-y-4">
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      <PollError error={error} updatedAt={updatedAt} />
       {action.error && <p className="text-sm text-red-600">{action.error}</p>}
       <form className="flex flex-wrap items-center gap-2" onSubmit={add}>
         <Input className="w-48" placeholder="agent name" value={name} onChange={(e) => setName(e.target.value)} />

@@ -9,6 +9,7 @@ import { ConfirmButton } from './ui/confirm'
 import { Input } from './ui/input'
 import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
 import { AgentOptions, InterfaceOptions, SubjectOptions } from './ui/acl-fields'
+import { PollError } from './ui/poll-error'
 
 const levelVariant: Record<string, 'secondary' | 'primary' | 'warning' | 'destructive'> = {
   none: 'secondary',
@@ -18,7 +19,7 @@ const levelVariant: Record<string, 'secondary' | 'primary' | 'warning' | 'destru
 }
 
 export function Acls() {
-  const { data, error, refresh } = usePolling(api.acls)
+  const { data, error, updatedAt, refresh } = usePolling(api.acls)
   const interfaces = usePolling(api.interfaces)
   const peers = usePolling(api.peers)
   const action = useAction(refresh)
@@ -37,7 +38,7 @@ export function Acls() {
 
   return (
     <div className="space-y-4">
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      <PollError error={error} updatedAt={updatedAt} />
       {action.error && <p className="text-sm text-red-600">{action.error}</p>}
       <form className="flex flex-wrap items-center gap-2" onSubmit={grant}>
         <Input

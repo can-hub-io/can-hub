@@ -8,9 +8,10 @@ import { Button } from './ui/button'
 import { ConfirmButton } from './ui/confirm'
 import { Input } from './ui/input'
 import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
+import { PollError } from './ui/poll-error'
 
 export function Bridges() {
-  const { data, error, refresh } = usePolling(api.bridges)
+  const { data, error, updatedAt, refresh } = usePolling(api.bridges)
   const interfaces = usePolling(api.interfaces)
   const action = useAction(refresh)
   const [source, setSource] = useState('')
@@ -31,7 +32,7 @@ export function Bridges() {
     <div className="space-y-8">
       <section className="space-y-4">
         <h2 className="text-base font-semibold text-gray-900">Routes</h2>
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        <PollError error={error} updatedAt={updatedAt} />
         {action.error && <p className="text-sm text-red-600">{action.error}</p>}
         <p className="text-sm text-gray-600">
           Frames captured on the source bus are injected into the destination bus. Two routes in opposite directions join
