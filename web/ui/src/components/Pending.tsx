@@ -10,16 +10,17 @@ import { Button } from './ui/button'
 import { ConfirmButton } from './ui/confirm'
 import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
 import { GrantDialog } from './GrantDialog'
+import { PollError } from './ui/poll-error'
 
 export function Pending({ permissions }: { permissions: string[] }) {
-  const { data, error, refresh } = usePolling(api.rejected)
+  const { data, error, updatedAt, refresh } = usePolling(api.rejected)
   const action = useAction(refresh)
   const allowAcl = can(permissions, PERMISSION.aclManage)
   const [granting, setGranting] = useState<Rejected | null>(null)
 
   return (
     <div className="space-y-4">
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      <PollError error={error} updatedAt={updatedAt} />
       {action.error && <p className="text-sm text-red-600">{action.error}</p>}
       <p className="text-xs text-gray-500">
         Identities the hub turned away: agents and clients it does not know while it runs with

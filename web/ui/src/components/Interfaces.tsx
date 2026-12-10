@@ -7,12 +7,13 @@ import { Button } from './ui/button'
 import { ConfigureDialog } from './ConfigureDialog'
 import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
 import { GrantDialog } from './GrantDialog'
+import { PollError } from './ui/poll-error'
 
 // A bridge group is listed as group/<name>; the hub serves it, nothing to configure.
 const GROUP_AGENT = 'group'
 
 export function Interfaces({ permissions }: { permissions: string[] }) {
-  const { data, error } = usePolling(api.interfaces)
+  const { data, error, updatedAt } = usePolling(api.interfaces)
   const allowConfig = can(permissions, PERMISSION.interfacesConfig)
   const allowAcl = can(permissions, PERMISSION.aclManage)
   const [granting, setGranting] = useState<Interface | null>(null)
@@ -21,7 +22,7 @@ export function Interfaces({ permissions }: { permissions: string[] }) {
 
   return (
     <div className="space-y-4">
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      <PollError error={error} updatedAt={updatedAt} />
       <Table>
         <Thead>
           <Tr className="hover:bg-transparent">

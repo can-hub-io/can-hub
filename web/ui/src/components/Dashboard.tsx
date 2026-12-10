@@ -4,6 +4,7 @@ import { formatBytes, formatUptime, peerId } from '../lib'
 import { Badge } from './ui/badge'
 import { Card } from './ui/card'
 import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
+import { PollError } from './ui/poll-error'
 
 function LiveDot({ connected }: { connected: boolean }) {
   return (
@@ -25,7 +26,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 export function Dashboard() {
   const { frame, connected } = useTelemetry()
-  const { data: status, error } = usePolling(api.status)
+  const { data: status, error, updatedAt } = usePolling(api.status)
 
   const counts: [string, string][] = [
     ['Peers', status ? String(status.peerCount) : '—'],
@@ -42,7 +43,7 @@ export function Dashboard() {
 
   return (
     <div className="space-y-6">
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      <PollError error={error} updatedAt={updatedAt} />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {counts.map(([label, value]) => <Stat key={label} label={label} value={value} />)}

@@ -5,6 +5,7 @@ import { can, peerId } from '../lib'
 import { Fingerprint } from './ui/fingerprint'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
+import { PollError } from './ui/poll-error'
 import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
 import { GrantDialog } from './GrantDialog'
 
@@ -15,12 +16,19 @@ export function Clients({ permissions }: { permissions: string[] }) {
   const [granting, setGranting] = useState<{ client: Client; fingerprint: string } | null>(null)
   const subjectByPeer = new Map((peers.data ?? []).map((p) => [p.peerId, p.fingerprintHex]))
 
-  if (clients.error) return <p className="text-sm text-red-600">{clients.error}</p>
-  if (!clients.data) return <p className="text-gray-500">Loading…</p>
-  if (clients.data.length === 0) return <p className="text-gray-500">None.</p>
+  if (!clients.data) return clients.error ? <PollError error={clients.error} updatedAt={clients.updatedAt} /> : <p className="text-gray-500">Loading…</p>
+  if (clients.data.length === 0) {
+    return (
+      <div className="space-y-3">
+        <PollError error={clients.error} updatedAt={clients.updatedAt} />
+        <p className="text-gray-500">None.</p>
+      </div>
+    )
+  }
 
   return (
     <>
+      <PollError error={clients.error} updatedAt={clients.updatedAt} />
       <Table>
         <Thead>
           <Tr className="hover:bg-transparent">

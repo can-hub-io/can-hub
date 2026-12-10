@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from './ui/input'
 import { selectClass } from '../lib'
 import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
+import { PollError } from './ui/poll-error'
 
 const MEMBER_FILTERS_MAX = 8
 
@@ -20,7 +21,7 @@ const DIRECTION_LABELS: Record<MemberDirection, string> = {
 }
 
 export function BridgeGroups({ interfaces }: { interfaces: Interface[] | null }) {
-  const { data, error, refresh } = usePolling(api.bridgeGroups)
+  const { data, error, updatedAt, refresh } = usePolling(api.bridgeGroups)
   const action = useAction(refresh)
   const [name, setName] = useState('')
   const [ids, setIds] = useState('')
@@ -38,7 +39,7 @@ export function BridgeGroups({ interfaces }: { interfaces: Interface[] | null })
   return (
     <section className="space-y-4">
       <h2 className="text-base font-semibold text-gray-900">Groups</h2>
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      <PollError error={error} updatedAt={updatedAt} />
       {action.error && <p className="text-sm text-red-600">{action.error}</p>}
       <p className="text-sm text-gray-600">
         The buses of a group behave as one: a frame captured on any member is injected into every other member, never
