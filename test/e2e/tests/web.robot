@@ -237,6 +237,18 @@ A Bridge Group With A Bad Name Is A Bad Request
 
     Status Of ${refused} Should Be    400
 
+A Name Too Long For The Wire Is Refused Instead Of Cut Short
+    [Teardown]    POST /api/bridge-groups/delete On ${WEB} With ${{ {"name": "longnames"} }}
+    POST /api/bridge-groups On ${WEB} With ${{ {"name": "longnames", "filters": []} }}
+    ${member}=    Set Variable    ${{ {"name": "longnames", "member": {"agentName": "truck42", "interfaceName": "an-interface-name-far-too-long"}} }}
+
+    ${joined}=    POST /api/bridge-groups/members On ${WEB} With ${member}
+    ${groups}=    GET /api/bridge-groups On ${WEB}
+
+    Status Of ${joined} Should Be    400
+    Should Contain    ${joined.text}    interface name is at most 15 characters
+    Should Not Contain    ${groups.text}    an-interface-na
+
 A Bridge Group Can Be Deleted Once
     ${group}=    Set Variable    ${{ {"name": "spare"} }}
     POST /api/bridge-groups On ${WEB} With ${group}

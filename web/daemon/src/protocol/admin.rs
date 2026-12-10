@@ -21,6 +21,13 @@ const BRIDGE_STATE_SOURCE_ONLINE: u8 = 0x01;
 const BRIDGE_STATE_DESTINATION_ONLINE: u8 = 0x02;
 
 const GROUP_NAME_SIZE: usize = 32;
+
+/// The longest names the fixed wire fields hold (one byte is the NUL). A group
+/// is served as the interface group/<name>, so its name is an interface name.
+pub const AGENT_NAME_MAX: usize = AGENT_NAME_SIZE - 1;
+pub const INTERFACE_NAME_MAX: usize = INTERFACE_NAME_SIZE - 1;
+pub const FINGERPRINT_HEX_MAX: usize = FINGERPRINT_SIZE - 1;
+pub const GROUP_NAME_MAX: usize = INTERFACE_NAME_MAX;
 const GROUP_ENTRY_SIZE: usize = 3640;
 const GROUP_MEMBER_SIZE: usize = 216;
 const GROUP_MEMBER_ONLINE: u8 = 0x01;
