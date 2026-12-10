@@ -19,7 +19,7 @@ go in `/etc/can-hub/web.conf`. From source (Rust >= 1.80 and Node 20+):
 ```sh
 web/build-release.sh                      # UI + daemon with the SPA embedded
 sudo install web/daemon/target/release/can-hub-web /usr/bin/
-sudo install -m644 packaging/systemd/can-hub-web.service /lib/systemd/system/
+sudo install -m644 packaging/systemd/can-hub-web.service /usr/lib/systemd/system/
 sudo install -m644 packaging/web.conf /etc/can-hub/web.conf
 sudo systemctl enable --now can-hub-web
 ```

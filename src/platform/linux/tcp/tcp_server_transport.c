@@ -147,13 +147,14 @@ void TcpServerTransport_OnAcceptReady(TcpServerTransport *self)
     TcpServerPeer *peer;
     HubPeerConnectInfo info;
     struct sockaddr_storage remote;
-    socklen_t remote_size = sizeof(remote);
+    socklen_t remote_size;
     char origin[ORIGIN_TEXT_SIZE];
     char origin_host[ORIGIN_TEXT_SIZE];
     int32_t peer_fd;
     int32_t nodelay = 1;
 
     for (;;) {
+        remote_size = sizeof(remote);
         peer_fd = accept4(self->listen_fd, (struct sockaddr *)&remote, &remote_size, SOCK_NONBLOCK);
         if (peer_fd < 0) {
             return;
