@@ -111,6 +111,7 @@ export function Bridges() {
 
 function StateBadge({ bridge }: { bridge: Bridge }) {
   if (bridge.sourceOnline && bridge.destinationOnline) return <Badge variant="success">active</Badge>
+  if (!bridge.sourceOnline && !bridge.destinationOnline) return <Badge variant="warning">both ends offline</Badge>
   const missing = bridge.sourceOnline ? 'destination' : 'source'
   return <Badge variant="warning">waiting for {missing}</Badge>
 }

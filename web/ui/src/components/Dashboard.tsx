@@ -24,6 +24,11 @@ function Stat({ label, value }: { label: string; value: string }) {
   )
 }
 
+function interfacesLabel(groupCount: number): string {
+  if (groupCount === 0) return 'Interfaces'
+  return `Interfaces · ${groupCount} bridge group${groupCount === 1 ? '' : 's'}`
+}
+
 export function Dashboard() {
   const { frame, connected } = useTelemetry()
   const { data: status, error, updatedAt } = usePolling(api.status)
@@ -32,7 +37,7 @@ export function Dashboard() {
     ['Peers', status ? String(status.peerCount) : '—'],
     ['Agents', status ? String(status.agentCount) : '—'],
     ['Clients', status ? String(status.clientCount) : '—'],
-    ['Interfaces', status ? String(status.interfaceCount) : '—'],
+    [interfacesLabel(status?.groupCount ?? 0), status ? String(status.interfaceCount) : '—'],
   ]
   const rates: [string, number | undefined][] = [
     ['Received /s', frame?.rates.receivedPerS],

@@ -10,14 +10,9 @@ import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
 
 export function Agents({ permissions }: { permissions: string[] }) {
   const agents = usePolling(api.agents)
-  const pins = usePolling(api.pins)
-  const action = useAction(() => {
-    agents.refresh()
-    pins.refresh()
-  })
+  const action = useAction(agents.refresh)
   const allowKick = can(permissions, PERMISSION.peersKick)
   const allowPin = can(permissions, PERMISSION.pinsManage)
-  const pinned = new Set((pins.data ?? []).map((p) => p.fingerprintHex))
 
   if (!agents.data) return agents.error ? <PollError error={agents.error} updatedAt={agents.updatedAt} /> : <p className="text-gray-500">Loading…</p>
   if (agents.data.length === 0) {
@@ -43,7 +38,6 @@ export function Agents({ permissions }: { permissions: string[] }) {
         </Thead>
         <Tbody>
           {agents.data.map((a) => {
-            const isPinned = !!a.fingerprintHex && pinned.has(a.fingerprintHex)
             return (
               <Tr key={a.peerId}>
                 <Td className="font-medium text-gray-900">{a.agentName}</Td>
@@ -52,12 +46,12 @@ export function Agents({ permissions }: { permissions: string[] }) {
                 <Td className="text-right tabular-nums">{a.interfaceCount}</Td>
                 <Td><Fingerprint value={a.fingerprintHex} /></Td>
                 <Td>
-                  {isPinned ? <Badge variant="success">pinned</Badge> : <Badge variant="secondary">unpinned</Badge>}
+                  {a.pinned ? <Badge variant="success">pinned</Badge> : <Badge variant="secondary">unpinned</Badge>}
                 </Td>
                 {showActions && (
                   <Td>
                     <div className="flex justify-end gap-2">
-                      {allowPin && !isPinned && a.fingerprintHex && (
+                      {allowPin && !a.pinned && a.fingerprintHex && (
                         <Button size="sm" disabled={action.pending} onClick={() => action.run(() => api.pinAdd(a.agentName, a.fingerprintHex), `Pinned ${a.agentName}`)}>
                           Pin
                         </Button>

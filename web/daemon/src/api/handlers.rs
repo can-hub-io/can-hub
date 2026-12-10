@@ -32,18 +32,18 @@ pub(crate) async fn healthz() -> &'static str {
 // ------------------------------------------------------------ read views
 
 pub(crate) async fn status(State(state): State<AppState>) -> Result<Json<StatusDto>, ApiError> {
-    let status = with_admin(&state, |client| client.status()).await?;
-    Ok(Json(StatusDto::from(status)))
+    let (status, peers, interfaces) = with_admin(&state, |client| Ok((client.status()?, client.peers()?, client.interfaces()?))).await?;
+    Ok(Json(StatusDto::from_views(status, &peers, &interfaces)))
 }
 
 pub(crate) async fn peers(State(state): State<AppState>) -> Result<Json<Vec<PeerDto>>, ApiError> {
     let entries = with_admin(&state, |client| client.peers()).await?;
-    Ok(Json(entries.into_iter().map(PeerDto::from).collect()))
+    Ok(Json(entries.into_iter().filter(is_listed_peer).map(PeerDto::from).collect()))
 }
 
 pub(crate) async fn agents(State(state): State<AppState>) -> Result<Json<Vec<AgentDto>>, ApiError> {
-    let entries = with_admin(&state, |client| client.agents("")).await?;
-    Ok(Json(entries.into_iter().map(AgentDto::from).collect()))
+    let (entries, pins) = with_admin(&state, |client| Ok((client.agents("")?, client.pins()?))).await?;
+    Ok(Json(entries.into_iter().map(|entry| AgentDto::new(entry, &pins)).collect()))
 }
 
 pub(crate) async fn clients(State(state): State<AppState>) -> Result<Json<Vec<ClientDto>>, ApiError> {

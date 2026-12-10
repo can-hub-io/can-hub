@@ -431,6 +431,7 @@ pub(crate) struct StatusDto {
     pub agent_count: u16,
     pub client_count: u16,
     pub interface_count: u16,
+    pub group_count: u16,
     pub receive_overflows: u32,
     pub frames_received: u64,
     pub frames_forwarded: u64,
@@ -438,13 +439,33 @@ pub(crate) struct StatusDto {
     pub frames_unroutable: u64,
 }
 
-impl From<Status> for StatusDto {
-    fn from(status: Status) -> Self {
+const ROLE_ADMIN: u8 = 3;
+const GROUP_AGENT_NAME: &str = "group";
+
+/// The panel's own admin sessions are not peers anyone manages.
+pub(crate) fn is_listed_peer(entry: &PeerEntry) -> bool {
+    entry.role != ROLE_ADMIN
+}
+
+/// A bridge group is served by the hub itself, listed as group/<name>.
+pub(crate) fn is_group(entry: &InterfaceEntry) -> bool {
+    entry.agent_name == GROUP_AGENT_NAME
+}
+
+fn count_of<T>(entries: &[T], keep: fn(&T) -> bool) -> u16 {
+    u16::try_from(entries.iter().filter(|entry| keep(entry)).count()).unwrap_or(u16::MAX)
+}
+
+impl StatusDto {
+    /// The hub's counters, with the counts taken from the same views the panel
+    /// lists: peers without admin sessions, interfaces without bridge groups.
+    pub(crate) fn from_views(status: Status, peers: &[PeerEntry], interfaces: &[InterfaceEntry]) -> Self {
         StatusDto {
-            peer_count: status.peer_count,
+            peer_count: count_of(peers, is_listed_peer),
             agent_count: status.agent_count,
             client_count: status.client_count,
-            interface_count: status.interface_count,
+            interface_count: count_of(interfaces, |entry| !is_group(entry)),
+            group_count: count_of(interfaces, is_group),
             receive_overflows: status.receive_overflows,
             frames_received: status.frames_received,
             frames_forwarded: status.frames_forwarded,
@@ -491,15 +512,20 @@ pub(crate) struct AgentDto {
     pub interface_count: u8,
     pub agent_name: String,
     pub fingerprint_hex: String,
+    pub pinned: bool,
 }
 
-impl From<AgentEntry> for AgentDto {
-    fn from(entry: AgentEntry) -> Self {
+impl AgentDto {
+    /// An agent is pinned when a pin holds its fingerprint under its name.
+    pub(crate) fn new(entry: AgentEntry, pins: &[PinEntry]) -> Self {
+        let pinned = !entry.fingerprint_hex.is_empty()
+            && pins.iter().any(|pin| pin.agent_name == entry.agent_name && pin.fingerprint_hex == entry.fingerprint_hex);
         AgentDto {
             peer_id: entry.peer_id,
             interface_count: entry.interface_count,
             agent_name: entry.agent_name,
             fingerprint_hex: entry.fingerprint_hex,
+            pinned,
         }
     }
 }
@@ -692,7 +718,7 @@ fn role_name(role: u8) -> &'static str {
     match role {
         1 => "agent",
         2 => "client",
-        3 => "admin",
+        ROLE_ADMIN => "admin",
         _ => "unknown",
     }
 }
@@ -736,5 +762,118 @@ fn acl_level_name(level: AclLevel) -> &'static str {
         AclLevel::Read => "r",
         AclLevel::ReadWrite => "rw",
         AclLevel::ReadWriteAdmin => "rwa",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::admin::TransactionCounters;
+
+    const ROLE_AGENT: u8 = 1;
+    const ROLE_CLIENT: u8 = 2;
+
+    fn hub_status() -> Status {
+        Status {
+            peer_count: 4,
+            agent_count: 1,
+            client_count: 2,
+            interface_count: 3,
+            receive_overflows: 0,
+            frames_received: 0,
+            frames_forwarded: 0,
+            frames_dropped: 0,
+            frames_unroutable: 0,
+            transactions: TransactionCounters::default(),
+        }
+    }
+
+    fn peer(peer_id: u32, role: u8) -> PeerEntry {
+        PeerEntry {
+            peer_id,
+            frames_forwarded: 0,
+            frames_dropped: 0,
+            uptime_seconds: 0,
+            role,
+            transport_kind: 0,
+            agent_name: String::new(),
+            fingerprint_hex: String::new(),
+            origin: String::new(),
+        }
+    }
+
+    fn interface(agent_name: &str, interface_name: &str) -> InterfaceEntry {
+        InterfaceEntry {
+            interface_id: 0,
+            subscriber_count: 0,
+            mode: 0,
+            frames_received: 0,
+            tx_dropped: 0,
+            agent_name: agent_name.into(),
+            interface_name: interface_name.into(),
+        }
+    }
+
+    fn agent(agent_name: &str, fingerprint_hex: &str) -> AgentEntry {
+        AgentEntry { peer_id: 1, interface_count: 0, agent_name: agent_name.into(), fingerprint_hex: fingerprint_hex.into() }
+    }
+
+    fn pin(agent_name: &str, fingerprint_hex: &str) -> PinEntry {
+        PinEntry { agent_name: agent_name.into(), fingerprint_hex: fingerprint_hex.into() }
+    }
+
+    #[test]
+    fn admin_sessions_are_not_listed_peers() {
+        let peers = [peer(1, ROLE_AGENT), peer(2, ROLE_CLIENT), peer(3, ROLE_ADMIN)];
+
+        let listed: Vec<u32> = peers.iter().filter(|entry| is_listed_peer(entry)).map(|entry| entry.peer_id).collect();
+
+        assert_eq!(listed, vec![1, 2]);
+    }
+
+    #[test]
+    fn status_counts_peers_without_admin_sessions() {
+        let peers = [peer(1, ROLE_AGENT), peer(2, ROLE_CLIENT), peer(3, ROLE_CLIENT), peer(4, ROLE_ADMIN)];
+
+        let status = StatusDto::from_views(hub_status(), &peers, &[]);
+
+        assert_eq!(status.peer_count, 3);
+    }
+
+    #[test]
+    fn status_counts_buses_apart_from_bridge_groups() {
+        let interfaces = [interface("bench", "can0"), interface("bench", "can1"), interface(GROUP_AGENT_NAME, "lab")];
+
+        let status = StatusDto::from_views(hub_status(), &[], &interfaces);
+
+        assert_eq!(status.interface_count, 2);
+        assert_eq!(status.group_count, 1);
+    }
+
+    #[test]
+    fn an_agent_is_pinned_by_a_pin_on_its_name_and_fingerprint() {
+        let pins = [pin("bench", "aa11")];
+
+        let listed = AgentDto::new(agent("bench", "aa11"), &pins);
+
+        assert!(listed.pinned);
+    }
+
+    #[test]
+    fn an_agent_whose_fingerprint_differs_from_its_pin_is_not_pinned() {
+        let pins = [pin("bench", "aa11"), pin("other", "bb22")];
+
+        let listed = AgentDto::new(agent("bench", "bb22"), &pins);
+
+        assert!(!listed.pinned);
+    }
+
+    #[test]
+    fn an_agent_without_a_fingerprint_is_never_pinned() {
+        let pins = [pin("bench", "")];
+
+        let listed = AgentDto::new(agent("bench", ""), &pins);
+
+        assert!(!listed.pinned);
     }
 }
