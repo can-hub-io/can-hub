@@ -8,6 +8,13 @@
 #define UNIX_URL_PREFIX "unix://"
 #define TLS_URL_PREFIX "tls://"
 #define LISTEN_ANY_ADDRESS "0.0.0.0"
+#define PORT_DIGITS_MAX 5
+#define PORT_MIN 1
+#define PORT_MAX 65535
+#define DECIMAL_BASE 10
+
+static bool splitListenAddress(const char *remainder, char *bind_address, char *port_text);
+static bool isPortNumber(const char *port_text);
 
 bool ConnectUrl_ParseScheme(const char *url, uint8_t *scheme, const char **remainder)
 {
@@ -89,6 +96,11 @@ bool ConnectUrl_Parse(const char *url, uint8_t *scheme, char *host, char *port_t
 
 bool ConnectUrl_SplitListenAddress(const char *remainder, char *bind_address, char *port_text)
 {
+    return splitListenAddress(remainder, bind_address, port_text) && isPortNumber(port_text);
+}
+
+static bool splitListenAddress(const char *remainder, char *bind_address, char *port_text)
+{
     const char *separator;
     const char *close_bracket;
     size_t bind_length;
@@ -132,4 +144,22 @@ bool ConnectUrl_SplitListenAddress(const char *remainder, char *bind_address, ch
     snprintf(port_text, CONNECT_URL_PORT_TEXT_MAX, "%s", separator + 1);
 
     return true;
+}
+
+static bool isPortNumber(const char *port_text)
+{
+    uint32_t port = 0;
+    size_t i;
+
+    if (port_text[0] == '\0' || strlen(port_text) > PORT_DIGITS_MAX) {
+        return false;
+    }
+    for(i=0; port_text[i] != '\0'; i++) {
+        if (port_text[i] < '0' || port_text[i] > '9') {
+            return false;
+        }
+        port = port * DECIMAL_BASE + (uint32_t)(port_text[i] - '0');
+    }
+
+    return port >= PORT_MIN && port <= PORT_MAX;
 }
