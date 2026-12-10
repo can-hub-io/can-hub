@@ -14,6 +14,7 @@ Suite Teardown    Teardown Bench    ${BENCH}
 ${CONNECT}        tcp://127.0.0.1:7228
 ${ADMIN}          admin
 ${PASSWORD}       hunter2pass
+${AUDITED_PASSWORD}    never-logged-9
 ${FINGERPRINT}    00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
 ${REPLACEMENT_FINGERPRINT}    ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100
 
@@ -354,6 +355,27 @@ Audit Log Records Authentication
     Status Of ${audit} Should Be    200
     Each Item Of ${audit} Should Match    AuditEntry
     Should Not Be Empty    ${audit.json}
+
+The Audit Log Names What An ACL Grant Touched
+    ${grant}=    Create Dictionary    fingerprintHex=*    agentName=audited    interfaceName=vcan0    level=rw
+    POST /api/acls On ${WEB} With ${grant}
+
+    ${audit}=    GET /api/audit On ${WEB}
+
+    ${targets}=    Audit Targets In ${audit}
+    Should Contain    ${targets}    "agentName":"audited"
+    Should Contain    ${targets}    "level":"rw"
+
+No Password Reaches The Audit Log
+    ${body}=    Create Dictionary    name=audited-user    password=${AUDITED_PASSWORD}
+    POST /api/users On ${WEB} With ${body}
+
+    ${audit}=    GET /api/audit On ${WEB}
+
+    ${targets}=    Audit Targets In ${audit}
+    Should Contain    ${targets}    audited-user
+    Should Not Contain    ${targets}    ${AUDITED_PASSWORD}
+    Should Not Contain    ${targets}    ${PASSWORD}
 
 *** Keywords ***
 Setup Web Bench

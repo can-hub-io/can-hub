@@ -108,6 +108,10 @@ class WebKeywords:
                 return pin["fingerprintHex"]
         raise AssertionError(f"no pin for {name}")
 
+    @keyword("Audit Targets In ${result}")
+    def audit_targets_in(self, result):
+        return "\n".join(entry["target"] for entry in result.json)
+
     @keyword("Change Password Of ${target} From ${current} To ${new}")
     def change_password(self, target, current, new):
         return self._rest(target).post(

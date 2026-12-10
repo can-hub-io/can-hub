@@ -240,8 +240,10 @@ paths:
       summary: Real-time telemetry (WebSocket)
       description: >
         Permission: views.read. Upgrades to a WebSocket. The server pushes one
-        `TelemetryFrame` JSON message per poll interval (~1 s). HTTP semantics
-        below describe the upgrade handshake only.
+        `TelemetryFrame` JSON message per poll interval (~1 s). The session is
+        re-checked every second: once it ends (logout, password change, user
+        disabled, expiry) the server closes with code 1008 "session ended".
+        HTTP semantics below describe the upgrade handshake only.
       responses:
         '101':
           description: Switching Protocols (WebSocket). Frames match TelemetryFrame.
@@ -1238,7 +1240,11 @@ components:
         at: { type: integer, format: int64, description: Unix epoch seconds }
         actor: { type: string }
         action: { type: string }
-        target: { type: string }
+        target:
+          type: string
+          description: >-
+            The request path, then its JSON body with every key naming a
+            password, token or secret removed, capped at 512 characters.
         status: { type: integer, format: uint16, description: HTTP status the request produced }
 
     PinAddBody:
