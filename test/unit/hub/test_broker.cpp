@@ -69,6 +69,7 @@ static void connectPeerFrom(uint32_t peer_id, const char *host);
 static void connectPeersAwaitingHelloFrom(const char *host, uint32_t count);
 static void connectPeersAwaitingHelloFromDistinctHosts(uint32_t count);
 static void sayHelloAsClient(uint32_t peer_id);
+static uint16_t answersToList(uint32_t peer_id);
 static void sendConfigure(uint32_t peer_id, const char *interface_name, uint8_t op);
 static uint32_t lastForwardedRequestId(void);
 static void replyFromAgent(uint32_t request_id, uint8_t status, const char *detail);
@@ -595,6 +596,16 @@ describe("broker", []() {
             expect(header.type).toBe(kMESSAGE_TYPE_LIST_REPLY);
             expect(reply.count).toBe(2);
             expect((const char *)reply.entries[0].agent_name).toBe("truck42");
+        });
+
+        it("does not answer list to a peer that has not said hello", []() {
+            connectPeerFrom(AWAITING_PEER_BASE, QUIET_HOST);
+
+            expect(answersToList(AWAITING_PEER_BASE)).toBe(0);
+        });
+
+        it("does not answer list to an agent", []() {
+            expect(answersToList(AGENT_PEER)).toBe(0);
         });
 
         it("acknowledges an open with a channel", []() {
@@ -2792,6 +2803,17 @@ static void sayHelloAsClient(uint32_t peer_id)
     events.on_peer_control(events.context, peer_id, encoded, encoded_size, 0);
 }
 
+static uint16_t answersToList(uint32_t peer_id)
+{
+    ListMessage list = { 0 };
+    uint8_t encoded[128];
+    size_t encoded_size = ListMessage_Encode(&list, encoded, sizeof(encoded));
+    int control_count_before = transport.control_count;
+
+    sendControlFrom(peer_id, encoded, encoded_size);
+
+    return (uint16_t)(transport.control_count - control_count_before);
+}
 
 static void listRejected(AdminRejectedReplyMessage *reply)
 {

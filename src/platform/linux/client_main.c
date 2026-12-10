@@ -281,7 +281,7 @@ static bool parseArguments(int argc, char **argv, char *host, char *port_text)
             }
         } else if (strcmp(argv[i], "--name") == 0 && i + 1 < argc) {
             client_name = argv[++i];
-        } else if (strcmp(argv[i], "--log-level") == 0 && i + 1 < argc) {
+        } else if (CliMeta_IsLogLevelOption(argc, argv, i)) {
             i++;
         } else if (strcmp(argv[i], "--no-echo") == 0) {
             open_flags |= OPEN_FLAG_SUPPRESS_OWN_ECHO;
@@ -302,6 +302,8 @@ static bool parseArguments(int argc, char **argv, char *host, char *port_text)
             command_name = "list";
             command = kCLIENT_COMMAND_LIST;
             complete_mode = true;
+        } else if (CliMeta_IsFlag(argv[i])) {
+            return false;
         } else if (command_name == NULL) {
             command_name = argv[i];
             if (strcmp(command_name, "list") == 0) {
@@ -342,6 +344,8 @@ static bool parseArguments(int argc, char **argv, char *host, char *port_text)
             dump_filter_count++;
         } else if (command == kCLIENT_COMMAND_CONFIGURE && configure_word_count < CONFIGURE_WORDS_MAX) {
             configure_words[configure_word_count++] = argv[i];
+        } else {
+            return false;
         }
     }
 

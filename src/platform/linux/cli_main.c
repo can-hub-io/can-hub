@@ -245,8 +245,10 @@ static bool parseArguments(int argc, char **argv, char *host, char *port_text)
                 return false;
             }
             complete_mode = true;
-        } else if (strcmp(argv[i], "--log-level") == 0 && i + 1 < argc) {
+        } else if (CliMeta_IsLogLevelOption(argc, argv, i)) {
             i++;
+        } else if (CliMeta_IsFlag(argv[i])) {
+            return false;
         } else if (word_count < COMMAND_WORDS_MAX) {
             words[word_count++] = argv[i];
         } else {
