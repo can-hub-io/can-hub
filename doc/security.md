@@ -143,7 +143,9 @@ On an exposed hub, enroll the agents you rely on, or run `--require-known-peers`
 
 Pins that existed before this rule (schema version 6) count as enrolled.
 `pins add` on a name already pinned on first contact, with the same
-fingerprint, enrolls it. In TOFU mode legitimate and hostile clients look
+fingerprint, enrolls it. A re-keyed agent is turned away as a fingerprint
+mismatch; `pins replace <name> <fingerprint>` swaps its pin in one step, so
+the name is never left open for the first agent to claim it. In TOFU mode legitimate and hostile clients look
 alike, so add an ACL rule for a client that must keep its slot. An enrollment
 or rule added while the peer is connected counts from its next connection.
 

@@ -15,6 +15,7 @@ ${CONNECT}        tcp://127.0.0.1:7228
 ${ADMIN}          admin
 ${PASSWORD}       hunter2pass
 ${FINGERPRINT}    00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+${REPLACEMENT_FINGERPRINT}    ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100
 
 *** Test Cases ***
 Unauthenticated Requests Are Rejected
@@ -155,6 +156,18 @@ A Pin Can Be Deleted
     ${deleted}=    DELETE /api/pins/bus3 On ${WEB}
 
     Status Of ${deleted} Should Be    200
+
+A Pin Is Replaced In One Step
+    ${body}=    Create Dictionary    agentName=van9    fingerprintHex=${FINGERPRINT}
+    POST /api/pins On ${WEB} With ${body}
+    ${replacement}=    Create Dictionary    fingerprintHex=${REPLACEMENT_FINGERPRINT}
+
+    ${replaced}=    PUT /api/pins/van9 On ${WEB} With ${replacement}
+    ${pins}=    GET /api/pins On ${WEB}
+
+    Status Of ${replaced} Should Be    200
+    ${fingerprint}=    Fingerprint Pinned For van9 In ${pins}
+    Should Be Equal    ${fingerprint}    ${REPLACEMENT_FINGERPRINT}
 
 An ACL Grant Is Listed
     ${grant}=    Create Dictionary    fingerprintHex=*    agentName=truck42    interfaceName=vcan0    level=r

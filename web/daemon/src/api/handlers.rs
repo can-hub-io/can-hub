@@ -96,6 +96,14 @@ pub(crate) async fn pin_add(State(state): State<AppState>, Json(body): Json<PinA
     action(with_admin(&state, move |client| client.pin_add(&body.agent_name, &body.fingerprint_hex)).await?)
 }
 
+pub(crate) async fn pin_replace(
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+    Json(body): Json<PinReplaceBody>,
+) -> ActionResponse {
+    action(with_admin(&state, move |client| client.pin_replace(&name, &body.fingerprint_hex)).await?)
+}
+
 pub(crate) async fn pin_delete(State(state): State<AppState>, Path(name): Path<String>) -> ActionResponse {
     action(with_admin(&state, move |client| client.pin_delete(&name)).await?)
 }

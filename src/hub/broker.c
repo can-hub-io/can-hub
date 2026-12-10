@@ -78,6 +78,7 @@ static void handleAdminClients(Broker *self, HubPeer *peer, const MessageHeader 
 static void handleAdminInterfaces(Broker *self, HubPeer *peer, const MessageHeader *header, const uint8_t *payload);
 static void handleAdminTxns(Broker *self, HubPeer *peer, const MessageHeader *header, const uint8_t *payload);
 static void handleAdminPinAdd(Broker *self, HubPeer *peer, const MessageHeader *header, const uint8_t *payload);
+static bool authorizePin(const IdentityStorePort *store, const AdminPinAddMessage *request);
 static void handleAdminAclSet(Broker *self, HubPeer *peer, const MessageHeader *header, const uint8_t *payload);
 static void handleAdminAclRevoke(Broker *self, HubPeer *peer, const MessageHeader *header, const uint8_t *payload);
 static void handleAdminAclList(Broker *self, HubPeer *peer, const MessageHeader *header, const uint8_t *payload);
@@ -1039,10 +1040,19 @@ static void handleAdminPinAdd(Broker *self, HubPeer *peer, const MessageHeader *
     }
 
     if (self->identity_store != NULL) {
-        added = self->identity_store->enroll(self->identity_store->context, request.agent_name, request.fingerprint_hex);
+        added = authorizePin(self->identity_store, &request);
     }
     reply.status = added ? ADMIN_STATUS_OK : ADMIN_STATUS_PIN_FAILED;
     sendControl(self, peer, encoded, AdminPinAddReplyMessage_Encode(&reply, encoded, sizeof(encoded)));
+}
+
+static bool authorizePin(const IdentityStorePort *store, const AdminPinAddMessage *request)
+{
+    if ((request->flags & ADMIN_PIN_ADD_FLAG_REPLACE) != 0) {
+        return store->replace(store->context, request->agent_name, request->fingerprint_hex);
+    }
+
+    return store->enroll(store->context, request->agent_name, request->fingerprint_hex);
 }
 
 static void handleAdminAclSet(Broker *self, HubPeer *peer, const MessageHeader *header, const uint8_t *payload)

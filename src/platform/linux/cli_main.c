@@ -50,6 +50,7 @@ typedef enum tcli_command_e {
     kCLI_COMMAND_PINS,
     kCLI_COMMAND_PINS_FORGET,
     kCLI_COMMAND_PINS_ADD,
+    kCLI_COMMAND_PINS_REPLACE,
     kCLI_COMMAND_ACL,
     kCLI_COMMAND_ACL_ADD,
     kCLI_COMMAND_ACL_REVOKE,
@@ -211,6 +212,7 @@ static void printUsage(FILE *stream, const char *program)
     fprintf(stream, "  interface up|down <agent>/<iface>             bring a bus up or down\n");
     fprintf(stream, "  pins                   pinned TOFU identities\n");
     fprintf(stream, "  pins add <name> <fp>   allow an agent (its --show-identity fingerprint)\n");
+    fprintf(stream, "  pins replace <name> <fp>  re-key an agent in one step (after replacing its key)\n");
     fprintf(stream, "  pins delete <name>     drop a pin so the agent can re-pin\n");
     fprintf(stream, "  acl                    client read/write grants\n");
     fprintf(stream, "  acl add <fp|*> <agent|*>/<iface|*> none|r|rw|rwa  grant (* = baseline, a = configure)\n");
@@ -321,8 +323,8 @@ static bool mapCommand(const char *words[], uint8_t word_count)
     }
 
     if (word_count == 4) {
-        if (strcmp(words[0], "pins") == 0 && strcmp(words[1], "add") == 0) {
-            command = kCLI_COMMAND_PINS_ADD;
+        if (strcmp(words[0], "pins") == 0 && (strcmp(words[1], "add") == 0 || strcmp(words[1], "replace") == 0)) {
+            command = strcmp(words[1], "add") == 0 ? kCLI_COMMAND_PINS_ADD : kCLI_COMMAND_PINS_REPLACE;
             snprintf(target_agent, sizeof(target_agent), "%s", words[2]);
             snprintf(target_fingerprint, sizeof(target_fingerprint), "%s", words[3]);
             return target_agent[0] != '\0' && target_fingerprint[0] != '\0';
@@ -882,10 +884,11 @@ static void sendRequest(void)
         memset(&forget, 0, sizeof(forget));
         snprintf(forget.agent_name, sizeof(forget.agent_name), "%s", target_agent);
         encoded_size = AdminForgetMessage_Encode(&forget, encoded, sizeof(encoded));
-    } else if (command == kCLI_COMMAND_PINS_ADD) {
+    } else if (command == kCLI_COMMAND_PINS_ADD || command == kCLI_COMMAND_PINS_REPLACE) {
         memset(&pin_add, 0, sizeof(pin_add));
         snprintf(pin_add.agent_name, sizeof(pin_add.agent_name), "%s", target_agent);
         snprintf(pin_add.fingerprint_hex, sizeof(pin_add.fingerprint_hex), "%s", target_fingerprint);
+        pin_add.flags = command == kCLI_COMMAND_PINS_REPLACE ? ADMIN_PIN_ADD_FLAG_REPLACE : 0;
         encoded_size = AdminPinAddMessage_Encode(&pin_add, encoded, sizeof(encoded));
     } else if (command == kCLI_COMMAND_ACL) {
         encoded_size = AdminAclListMessage_Encode(&acl_list, encoded, sizeof(encoded));

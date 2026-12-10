@@ -125,7 +125,13 @@ impl<T: Read + Write> AdminClient<T> {
     }
 
     pub fn pin_add(&mut self, agent_name: &str, fingerprint_hex: &str) -> Result<u8> {
-        let reply = self.exchange(&admin::encode_pin_add(agent_name, fingerprint_hex))?;
+        let reply = self.exchange(&admin::encode_pin_add(agent_name, fingerprint_hex, 0))?;
+        Ok(admin::decode_status_byte(&reply, MessageType::AdminPinAddReply)?)
+    }
+
+    /// Re-key a name in one step: the hub never holds it unpinned.
+    pub fn pin_replace(&mut self, agent_name: &str, fingerprint_hex: &str) -> Result<u8> {
+        let reply = self.exchange(&admin::encode_pin_add(agent_name, fingerprint_hex, admin::PIN_ADD_FLAG_REPLACE))?;
         Ok(admin::decode_status_byte(&reply, MessageType::AdminPinAddReply)?)
     }
 

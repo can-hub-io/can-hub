@@ -13,6 +13,7 @@ ${TLS}            tls://127.0.0.1:7227
 ${QUIC}           quic://127.0.0.1:7227
 ${AGENT_STATE}    /tmp/security-agent
 ${CLIENT_STATE}   /tmp/security-client
+${OLD_KEY}        00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
 
 *** Test Cases ***
 TLS Negotiates A Suite The Build Offers
@@ -72,6 +73,20 @@ An Agent Reusing A Name With A New Identity Is Rejected
 
     Log Of ${impostor} Should Contain rejected    timeout=10
     Hub ${hub} Should Export 1 Interfaces
+
+A Re-Keyed Agent Is Admitted Once Its Pin Is Replaced
+    ${hub}=    Start Hub Listening On Both Encrypted Transports
+    Run CLI On Hub ${hub}    pins    add    rekeying    ${OLD_KEY}
+    ${agent}=    Start Agent rekeying On ${hub} From ${AGENT_STATE}
+    Log Of ${agent} Should Contain rejected    timeout=10
+    ${fingerprint}=    Identity Of Agent On ${LOCAL_SERVER} In ${AGENT_STATE}
+
+    Run CLI On Hub ${hub}    pins    replace    rekeying    ${fingerprint}
+
+    Wait Until Agent ${agent} Registered On ${hub}
+    ${pins}=    Run CLI On Hub ${hub}    pins
+    Should Contain    ${pins.stdout}    ${fingerprint}
+    Should Not Contain    ${pins.stdout}    ${OLD_KEY}
 
 An Unknown Agent Is Rejected When The Allowlist Is On
     ${hub}=    Start Hub With Allowlist

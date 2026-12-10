@@ -364,6 +364,29 @@ paths:
         '502': { $ref: '#/components/responses/HubUnreachable' }
 
   /api/pins/{name}:
+    put:
+      tags: [actions]
+      summary: Re-key a pinned agent in one step
+      description: >-
+        Pins the fingerprint under the name whatever it held before, in one hub
+        request, so the name is never left unpinned for the first agent to claim.
+        Permission: pins.manage
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PinReplaceBody' }
+      responses:
+        '200': { $ref: '#/components/responses/Action' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/HubRejected' }
+        '502': { $ref: '#/components/responses/HubUnreachable' }
     delete:
       tags: [actions]
       summary: Drop a pinned identity by agent name
@@ -1223,6 +1246,12 @@ components:
       required: [agentName, fingerprintHex]
       properties:
         agentName: { type: string }
+        fingerprintHex: { type: string, description: sha256 hex }
+
+    PinReplaceBody:
+      type: object
+      required: [fingerprintHex]
+      properties:
         fingerprintHex: { type: string, description: sha256 hex }
 
     AclBody:
