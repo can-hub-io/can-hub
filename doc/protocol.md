@@ -131,8 +131,9 @@ HELLO (total 76)
 @5   role u8 (1 agent, 2 client, 3 admin)
 @6   reserved u16
 @8   capabilities u32 (feature bitset; bit 0 reliable channels — see Reliable
-              channels; bit 1 transactions, bit 2 ISO-TP steps — see
-              Transactions. Unknown bits are ignored, never fatal.)
+              channels; bit 1 transactions, bit 2 ISO-TP steps, bit 3
+              transaction heartbeat — see Transactions. Unknown bits are
+              ignored, never fatal.)
 @12  name char[64]   (optional client label; agents name themselves in REGISTER)
 
 ERROR (total 72)
@@ -840,7 +841,9 @@ CAN has no atomicity and nothing is rolled back.
 answers TXN_BEGIN with status unsupported (3). An ISO-TP template (TXN_TEMPLATE
 `type` 1) for an agent that did not advertise bit 2 never reaches it: the hub
 sends the agent TXN_ABORT and the client TXN_STATUS aborted, reason
-unsupported (15).
+unsupported (15). An agent advertises bit 3 (transaction heartbeat) if it sends
+TXN_PROGRESS at least once a second while a transaction is active, steps
+completed or not (below).
 
 **Prerequisites.** The client runs a transaction on a channel it has open, and:
 
@@ -1019,7 +1022,8 @@ not yet sent locally and send them as credit returns, so an application may hand
 over a whole firmware image at once. The agent sends TXN_PROGRESS once the bytes
 released since the previous one reach a quarter of the window, or 10 ms after
 the first byte released since the previous one, so the pipe stays full without
-one message per step. Credit is explicit rather than left to the transport because over TCP/TLS
+one message per step, and at least once a second while the transaction is
+active (the heartbeat, capability bit 3). Credit is explicit rather than left to the transport because over TCP/TLS
 the agent cannot stop reading the connection without stalling the control
 stream; over QUIC, stream flow control backs it up.
 
@@ -1046,6 +1050,16 @@ cancelled). If the owner disconnects, the hub sends TXN_ABORT to the agent itsel
 and releases the lease. If the agent disconnects, the hub answers the client with
 TXN_STATUS aborted, reason agent disconnected.
 
+**Hub timeouts.** The hub does not wait for a silent agent forever. A TXN_BEGIN
+the agent has not granted within 5 s is answered with TXN_BEGIN_ACK status agent
+unresponsive (6); a grant that arrives later gets TXN_ABORT. On an agent that
+advertised the transaction heartbeat, an active transaction from which the hub
+has heard nothing (TXN_BEGIN_ACK, TXN_PROGRESS, TXN_ROSTER_REPORT) for 5 s is
+cancelled: TXN_ABORT to the agent, TXN_STATUS aborted, reason agent
+unresponsive (16), to the client, and the lease is released. Without the
+heartbeat an agent reports progress only as steps complete, so a long step is
+no sign of trouble and the hub leaves the transaction to the agent.
+
 ```
 TXN_BEGIN (total 88)
 @4   channel u8
@@ -1062,7 +1076,8 @@ TXN_BEGIN (total 88)
 TXN_BEGIN_ACK (total 12)
 @4   channel u8
 @5   status u8 (0 ok, 1 busy, 2 write denied, 3 unsupported,
-                4 reliable channel required, 5 invalid)
+                4 reliable channel required, 5 invalid,
+                6 agent unresponsive)
 @6   txn_id u16
 @8   window u32 (step record bytes the client may have in flight)
 
@@ -1148,7 +1163,8 @@ TXN_STATUS (total 116)
                 4 tx failed, 5 cancelled, 6 starved, 7 overrun,
                 8 agent disconnected, 9 invalid step, 10 flow-control
                 timeout, 11 consecutive-frame timeout, 12 overflow, 13
-                sequence error, 14 wait limit, 15 unsupported)
+                sequence error, 14 wait limit, 15 unsupported,
+                16 agent unresponsive)
 @49  rx_payload_length u8
 @50  rx_frame_flags u8
 @51  flags u8 (bit 0: rx frame present — the last frame, or the first 64

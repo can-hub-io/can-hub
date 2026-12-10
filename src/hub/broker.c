@@ -226,6 +226,9 @@ static void finishTransaction(Broker *self, RelayedTransaction *transaction);
 static void abandonTransaction(Broker *self, RelayedTransaction *transaction);
 static void abandonClientTransactions(Broker *self, uint32_t client_peer_id);
 static void failAgentTransaction(Broker *self, uint32_t agent_peer_id);
+static void expireTransactions(Broker *self, uint64_t now_us);
+static void expireUngrantedTransaction(Broker *self, RelayedTransaction *transaction);
+static void abortSilentTransaction(Broker *self, RelayedTransaction *transaction);
 static void announceLease(Broker *self, uint32_t interface_id);
 static bool leasedToAnother(const Broker *self, uint32_t interface_id, uint32_t client_peer_id);
 static bool channelLeasedToAnother(const Broker *self, const HubPeer *client, uint8_t channel);
@@ -326,6 +329,9 @@ void Broker_Tick(Broker *self, uint64_t now_us)
 
     self->now_us = now_us;
     expirePendingIfconfigs(self, now_us);
+    if (!TransactionTable_IsEmpty(&self->transactions)) {
+        expireTransactions(self, now_us);
+    }
 
     for(i=PeerDirectory_Count(&self->directory); i>0; i--) {
         peer = PeerDirectory_LiveAt(&self->directory, (uint16_t)(i - 1));
@@ -2746,6 +2752,10 @@ static void handleTxnBeginAck(Broker *self, HubPeer *peer, const MessageHeader *
         return;
     }
     transaction = TransactionTable_ForAgent(&self->transactions, peer->peer_id);
+    if (transaction == NULL && ack.status == kTXN_BEGIN_STATUS_OK) {
+        sendTxnAbort(self, peer, ack.channel, ack.txn_id);
+        return;
+    }
     if (transaction == NULL || transaction->state != kTRANSACTION_RELAY_STATE_PENDING) {
         return;
     }
@@ -2768,6 +2778,7 @@ static void handleTxnBeginAck(Broker *self, HubPeer *peer, const MessageHeader *
     }
 
     TransactionTable_Activate(&self->transactions, transaction, ack.txn_id);
+    transaction->last_heard_us = self->now_us;
     self->metrics.transactions.started++;
     if (transaction->exclusive) {
         announceLease(self, transaction->interface_id);
@@ -2801,6 +2812,7 @@ static void handleTxnProgress(Broker *self, HubPeer *peer, const MessageHeader *
     transaction->completed_steps = progress.completed_steps;
     transaction->consumed_bytes = progress.consumed_bytes;
     transaction->last_progress_us = self->now_us;
+    transaction->last_heard_us = self->now_us;
     relayTransactionMessage(
         self,
         PeerDirectory_Find(&self->directory, transaction->client_peer_id),
@@ -2876,6 +2888,7 @@ static void handleTxnRosterReport(Broker *self, HubPeer *peer, const MessageHead
     if (transaction == NULL) {
         return;
     }
+    transaction->last_heard_us = self->now_us;
 
     relayTransactionMessage(
         self,
@@ -2927,6 +2940,7 @@ static uint8_t admitTransaction(Broker *self, const HubPeer *client, const TxnBe
     request->client_peer_id = client->peer_id;
     request->client_channel = begin->channel;
     request->started_at_us = self->now_us;
+    request->heartbeat = (agent->capabilities & HELLO_CAP_TXN_HEARTBEAT) != 0;
 
     return kTXN_BEGIN_STATUS_OK;
 }
@@ -3126,6 +3140,45 @@ static void failAgentTransaction(Broker *self, uint32_t agent_peer_id)
     } else {
         self->metrics.transactions.rejected++;
     }
+    finishTransaction(self, transaction);
+}
+
+static void expireTransactions(Broker *self, uint64_t now_us)
+{
+    RelayedTransaction *transaction;
+    uint16_t iterator = 0;
+
+    while ((transaction = TransactionTable_NextOverdue(&self->transactions, now_us, &iterator)) != NULL) {
+        if (transaction->state == kTRANSACTION_RELAY_STATE_PENDING) {
+            expireUngrantedTransaction(self, transaction);
+        } else {
+            abortSilentTransaction(self, transaction);
+        }
+    }
+}
+
+static void expireUngrantedTransaction(Broker *self, RelayedTransaction *transaction)
+{
+    HubPeer *client = PeerDirectory_Find(&self->directory, transaction->client_peer_id);
+    uint8_t client_channel = transaction->client_channel;
+
+    self->metrics.transactions.rejected++;
+    TransactionTable_Close(&self->transactions, transaction);
+    if (client != NULL) {
+        replyTxnBegin(self, client, client_channel, kTXN_BEGIN_STATUS_AGENT_UNRESPONSIVE);
+    }
+}
+
+static void abortSilentTransaction(Broker *self, RelayedTransaction *transaction)
+{
+    HubPeer *agent = PeerDirectory_Find(&self->directory, transaction->agent_peer_id);
+    HubPeer *client = PeerDirectory_Find(&self->directory, transaction->client_peer_id);
+
+    if (agent != NULL) {
+        sendTxnAbort(self, agent, transaction->agent_channel, transaction->txn_id);
+    }
+    sendTxnStatus(self, client, transaction, kTXN_REASON_AGENT_UNRESPONSIVE);
+    self->metrics.transactions.aborted++;
     finishTransaction(self, transaction);
 }
 

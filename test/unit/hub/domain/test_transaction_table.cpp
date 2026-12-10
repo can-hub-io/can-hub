@@ -105,6 +105,63 @@ describe("transaction_table", []() {
 
         expect(found).toBe(2);
     });
+
+    it("is empty again once its transactions close", []() {
+        RelayedTransaction wanted;
+        RelayedTransaction *opened;
+        bool empty_while_open;
+
+        wanted = request(AGENT_PEER_ID, CLIENT_PEER_ID, false);
+        opened = TransactionTable_Open(&table, &wanted);
+        empty_while_open = TransactionTable_IsEmpty(&table);
+
+        TransactionTable_Close(&table, opened);
+
+        expect(empty_while_open).toBe(false);
+        expect(TransactionTable_IsEmpty(&table)).toBe(true);
+    });
+
+    it("finds a pending transaction overdue once the grant timeout passed", []() {
+        RelayedTransaction wanted;
+        RelayedTransaction *opened;
+        uint16_t early_iterator = 0;
+        uint16_t iterator = 0;
+        RelayedTransaction *early;
+
+        wanted = request(AGENT_PEER_ID, CLIENT_PEER_ID, false);
+        opened = TransactionTable_Open(&table, &wanted);
+
+        early = TransactionTable_NextOverdue(&table, TRANSACTION_GRANT_TIMEOUT_US - 1, &early_iterator);
+
+        expect(early == NULL).toBe(true);
+        expect(TransactionTable_NextOverdue(&table, TRANSACTION_GRANT_TIMEOUT_US, &iterator) == opened).toBe(true);
+    });
+
+    it("finds an active transaction overdue once its heartbeat agent fell silent", []() {
+        RelayedTransaction wanted;
+        RelayedTransaction *opened;
+        uint16_t iterator = 0;
+
+        wanted = request(AGENT_PEER_ID, CLIENT_PEER_ID, false);
+        wanted.heartbeat = true;
+        opened = TransactionTable_Open(&table, &wanted);
+        TransactionTable_Activate(&table, opened, TXN_ID);
+        opened->last_heard_us = TRANSACTION_GRANT_TIMEOUT_US;
+
+        expect(TransactionTable_NextOverdue(&table, TRANSACTION_GRANT_TIMEOUT_US + TRANSACTION_SILENCE_TIMEOUT_US, &iterator) == opened).toBe(true);
+    });
+
+    it("never finds an active transaction overdue without the heartbeat", []() {
+        RelayedTransaction wanted;
+        RelayedTransaction *opened;
+        uint16_t iterator = 0;
+
+        wanted = request(AGENT_PEER_ID, CLIENT_PEER_ID, false);
+        opened = TransactionTable_Open(&table, &wanted);
+        TransactionTable_Activate(&table, opened, TXN_ID);
+
+        expect(TransactionTable_NextOverdue(&table, UINT64_MAX, &iterator) == NULL).toBe(true);
+    });
 });
 
 static RelayedTransaction request(uint32_t agent_peer_id, uint32_t client_peer_id, bool exclusive)

@@ -908,6 +908,42 @@ describe("transaction_runner", []() {
         });
     });
 
+    describe("heartbeat", []() {
+        beforeEach([]() {
+            resetRunner(SMALL_RING_CAPACITY);
+            beginPlain(0);
+        });
+
+        it("reports progress after a heartbeat period without steps completed", []() {
+            TransactionRunner_Tick(&runner, TRANSACTION_HEARTBEAT_US);
+
+            expect(progress_count).toBe((uint32_t)1);
+            expect(last_progress.txn_id).toBe(txn_id);
+            expect(last_progress.completed_steps).toBe((uint32_t)0);
+        });
+
+        it("stays quiet within the heartbeat period", []() {
+            TransactionRunner_Tick(&runner, TRANSACTION_HEARTBEAT_US - 1);
+
+            expect(progress_count).toBe((uint32_t)0);
+        });
+
+        it("counts the next heartbeat from the last report", []() {
+            TransactionRunner_Tick(&runner, TRANSACTION_HEARTBEAT_US);
+            TransactionRunner_Tick(&runner, 2 * TRANSACTION_HEARTBEAT_US - 1);
+
+            expect(progress_count).toBe((uint32_t)1);
+        });
+
+        it("asks for a tick by the next heartbeat", []() {
+            uint64_t wake_us;
+
+            wake_us = TransactionRunner_NextWakeUs(&runner);
+
+            expect(wake_us <= TRANSACTION_HEARTBEAT_US).toBe(true);
+        });
+    });
+
     describe("flow", []() {
         beforeEach([]() {
             TxnTemplateMessage template_message;
