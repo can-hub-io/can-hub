@@ -170,4 +170,24 @@ describe("quic_control_channel", []() {
         expect(remaining_size).toBe(sizeof(message));
         expect(channel.framer.used).toBe(sizeof(message));
     });
+
+    it("flags an rx header announcing more than the receive buffer holds", []() {
+        MessageHeader header = { kMESSAGE_TYPE_PING, 0, MESSAGE_FRAMER_BUFFER_SIZE };
+        uint8_t message[MESSAGE_HEADER_SIZE] = { 0 };
+
+        MessageHeader_Encode(&header, message, sizeof(message));
+        QuicControlChannel_QueueRx(&channel, message, sizeof(message));
+
+        expect(QuicControlChannel_RxOversized(&channel)).toBe(true);
+    });
+
+    it("does not flag a message still being reassembled", []() {
+        MessageHeader header = { kMESSAGE_TYPE_PING, 0, 4 };
+        uint8_t message[MESSAGE_HEADER_SIZE + 4] = { 0 };
+
+        MessageHeader_Encode(&header, message, sizeof(message));
+        QuicControlChannel_QueueRx(&channel, message, 5);
+
+        expect(QuicControlChannel_RxOversized(&channel)).toBe(false);
+    });
 });

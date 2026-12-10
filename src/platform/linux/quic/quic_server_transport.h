@@ -70,6 +70,7 @@ typedef struct {
     uint32_t peer_id;
     bool connected;
     bool close_pending;
+    bool close_notifies;
     bool egress_blocked;
 } QuicServerPeer;
 

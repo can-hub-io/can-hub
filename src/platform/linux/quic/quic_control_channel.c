@@ -41,6 +41,11 @@ size_t QuicControlChannel_RxPending(const QuicControlChannel *self)
     return MessageFramer_Pending(&self->framer);
 }
 
+bool QuicControlChannel_RxOversized(const QuicControlChannel *self)
+{
+    return MessageFramer_IsOversized(&self->framer);
+}
+
 bool QuicControlChannel_QueueTx(QuicControlChannel *self, const uint8_t *data, size_t size)
 {
     uint8_t *buffer = txBuffer(self);
