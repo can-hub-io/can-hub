@@ -6,6 +6,7 @@ add_library(port_mocks STATIC
     authorization_mock.c
     broker_driver.c
     socketcand_server_port_mock.c
+    hub_transport_events_recorder.c
 )
 
 target_include_directories(port_mocks PUBLIC

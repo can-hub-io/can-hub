@@ -44,25 +44,10 @@ endif()
 include_directories(src)
 
 include(FetchContent)
-set(ENABLE_GNUTLS OFF CACHE BOOL "" FORCE)
-# The crypto backend is built from ngtcp2's sources by
-# cmake/ngtcp2_picotls_minicrypto.cmake, so ngtcp2 itself needs no TLS stack
-# and its configure-time OpenSSL probe is skipped.
-set(ENABLE_OPENSSL OFF CACHE BOOL "" FORCE)
-set(ENABLE_PICOTLS OFF CACHE BOOL "" FORCE)
-set(ENABLE_SHARED_LIB OFF CACHE BOOL "" FORCE)
-set(ENABLE_STATIC_LIB ON CACHE BOOL "" FORCE)
-set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(ngtcp2
-    GIT_REPOSITORY https://github.com/ngtcp2/ngtcp2.git
-    GIT_TAG 454390edaf6c954a101aa77961a939dd9e338ad2 # v1.23.0
-)
-FetchContent_MakeAvailable(ngtcp2)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/ngtcp2.cmake)
 
 # One name for "the TLS stack and its ngtcp2 backend", so the link lines below
 # do not have to know which one is in play.
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/ngtcp2_picotls_minicrypto.cmake)
-
 add_library(can_hub_tls INTERFACE)
 target_link_libraries(can_hub_tls INTERFACE ngtcp2_crypto_picotls_minicrypto picotls monocypher)
 
