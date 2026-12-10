@@ -120,16 +120,17 @@ function MembersDialog({ group, interfaces, onChanged, onClose }: {
   const [direction, setDirection] = useState<MemberDirection>('both')
   const [ids, setIds] = useState('')
 
-  const join = (event: React.FormEvent) => {
+  const join = async (event: React.FormEvent) => {
     event.preventDefault()
     const endpoint = endpointOf(member)
     const filters = filtersOf(ids)
     if (!endpoint) return action.setError('Name the bus as agent/interface')
     if (typeof filters === 'string') return action.setError(filters)
     if (filters.length > MEMBER_FILTERS_MAX) return action.setError(`A member takes at most ${MEMBER_FILTERS_MAX} ids`)
-    action.run(() => api.bridgeGroupJoin(group.name, endpoint, direction, filters), `${member} saved in ${group.name}`)
-    setMember('')
-    setIds('')
+    if (await action.run(() => api.bridgeGroupJoin(group.name, endpoint, direction, filters), `${member} saved in ${group.name}`)) {
+      setMember('')
+      setIds('')
+    }
   }
 
   return (

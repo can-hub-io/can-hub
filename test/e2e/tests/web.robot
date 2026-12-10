@@ -302,6 +302,38 @@ A User Joins A Group
 
     Status Of ${joined} Should Be    200
 
+An Edited User Is Saved In One Step
+    ${group_body}=    Create Dictionary    name=day-shift
+    ${user_body}=    Create Dictionary    name=day    password=${PASSWORD}
+    POST /api/groups On ${WEB} With ${group_body}
+    POST /api/users On ${WEB} With ${user_body}
+    ${groups}=    GET /api/groups On ${WEB}
+    ${users}=    GET /api/users On ${WEB}
+    ${group_id}=    Id Of group day-shift In ${groups}
+    ${user_id}=    Id Of user day In ${users}
+    ${edit}=    Set Variable    ${{ {"enabled": False, "groupIds": [${group_id}]} }}
+
+    ${saved}=    PUT /api/users/${user_id} On ${WEB} With ${edit}
+    ${users}=    GET /api/users On ${WEB}
+
+    Status Of ${saved} Should Be    200
+    ${user}=    User day In ${users}
+    Should Be Equal    ${user}[enabled]    ${False}
+    Should Be Equal    ${user}[groupIds]    ${{ [${group_id}] }}
+
+A User Edit That Would Lock Everyone Out Applies Nothing
+    ${users}=    GET /api/users On ${WEB}
+    ${admin_id}=    Id Of user ${ADMIN} In ${users}
+    ${before}=    User ${ADMIN} In ${users}
+    ${edit}=    Set Variable    ${{ {"enabled": True, "groupIds": []} }}
+
+    ${refused}=    PUT /api/users/${admin_id} On ${WEB} With ${edit}
+    ${users}=    GET /api/users On ${WEB}
+
+    Status Of ${refused} Should Be    409
+    ${after}=    User ${ADMIN} In ${users}
+    Should Be Equal    ${after}[groupIds]    ${before}[groupIds]
+
 An Admin Resets A User Password
     ${user_body}=    Create Dictionary    name=forgetful    password=${PASSWORD}
     POST /api/users On ${WEB} With ${user_body}

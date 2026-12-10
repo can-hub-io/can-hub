@@ -112,6 +112,13 @@ class WebKeywords:
     def audit_targets_in(self, result):
         return "\n".join(entry["target"] for entry in result.json)
 
+    @keyword("User ${name} In ${result}")
+    def user_named(self, name, result):
+        for user in result.json:
+            if user["name"] == name:
+                return user
+        raise AssertionError(f"user {name} not found")
+
     @keyword("Change Password Of ${target} From ${current} To ${new}")
     def change_password(self, target, current, new):
         return self._rest(target).post(

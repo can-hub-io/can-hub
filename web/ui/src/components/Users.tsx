@@ -14,10 +14,11 @@ export function Users({ currentUser }: { currentUser: string | null }) {
   const users = usePolling(api.listManagedUsers)
   const groups = usePolling(api.listManagedGroups)
   const permissions = usePolling(api.listPermissions)
-  const action = useAction(() => {
+  const refreshAll = () => {
     users.refresh()
     groups.refresh()
-  })
+  }
+  const action = useAction(refreshAll)
   const [userName, setUserName] = useState('')
   const [userPassword, setUserPassword] = useState('')
   const [groupName, setGroupName] = useState('')
@@ -163,14 +164,14 @@ export function Users({ currentUser }: { currentUser: string | null }) {
       </section>
 
       {editingGroup && (
-        <EditGroup group={editingGroup} permissions={permissionList} run={action.run} onClose={() => setEditingGroup(null)} />
+        <EditGroup group={editingGroup} permissions={permissionList} onSaved={refreshAll} onClose={() => setEditingGroup(null)} />
       )}
       {editingUser && (
         <EditUser
           user={editingUser}
           groups={groupList}
           isSelf={editingUser.name === currentUser}
-          run={action.run}
+          onSaved={refreshAll}
           onClose={() => setEditingUser(null)}
         />
       )}
@@ -178,22 +179,23 @@ export function Users({ currentUser }: { currentUser: string | null }) {
   )
 }
 
-function EditGroup({ group, permissions, run, onClose }: {
+function EditGroup({ group, permissions, onSaved, onClose }: {
   group: ManagedGroup
   permissions: string[]
-  run: (action: () => Promise<void>, done?: string) => void
+  onSaved: () => void
   onClose: () => void
 }) {
+  const action = useAction(onSaved)
   const [selected, setSelected] = useState<string[]>(group.permissions)
   const toggle = (p: string) => setSelected((s) => (s.includes(p) ? s.filter((x) => x !== p) : [...s, p]))
-  const save = () => {
-    run(() => api.setGroupPermissions(group.id, selected), `Group ${group.name} saved`)
-    onClose()
+  const save = async () => {
+    if (await action.run(() => api.setGroupPermissions(group.id, selected), `Group ${group.name} saved`)) onClose()
   }
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader><DialogTitle>Edit group · {group.name}</DialogTitle></DialogHeader>
+        {action.error && <p className="text-sm text-red-600">{action.error}</p>}
         <div className="space-y-2">
           {permissions.map((p) => (
             <label key={p} className="flex items-center gap-2 text-sm">
@@ -204,15 +206,17 @@ function EditGroup({ group, permissions, run, onClose }: {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={save}>Save</Button>
+          <Button disabled={action.pending} onClick={save}>{action.pending ? 'Saving…' : 'Save'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   )
 }
 
-function ResetPassword({ user, onCancel, onSubmit }: {
+function ResetPassword({ user, error, pending, onCancel, onSubmit }: {
   user: ManagedUser
+  error: string | null
+  pending: boolean
   onCancel: () => void
   onSubmit: (password: string) => void
 }) {
@@ -231,6 +235,7 @@ function ResetPassword({ user, onCancel, onSubmit }: {
     <Dialog open onOpenChange={(open) => !open && onCancel()}>
       <DialogContent>
         <DialogHeader><DialogTitle>Reset password · {user.name}</DialogTitle></DialogHeader>
+        {error && <p className="text-sm text-red-600">{error}</p>}
         <form className="space-y-3" onSubmit={submit}>
           <div className="space-y-1">
             <label className="text-sm font-medium text-gray-800" htmlFor="reset-password">New password</label>
@@ -256,7 +261,7 @@ function ResetPassword({ user, onCancel, onSubmit }: {
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
-            <Button type="submit" disabled={!valid}>Reset password</Button>
+            <Button type="submit" disabled={!valid || pending}>Reset password</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -264,40 +269,32 @@ function ResetPassword({ user, onCancel, onSubmit }: {
   )
 }
 
-function EditUser({ user, groups, isSelf, run, onClose }: {
+function EditUser({ user, groups, isSelf, onSaved, onClose }: {
   user: ManagedUser
   groups: ManagedGroup[]
   isSelf: boolean
-  run: (action: () => Promise<void>, done?: string) => void
+  onSaved: () => void
   onClose: () => void
 }) {
+  const action = useAction(onSaved)
   const [enabled, setEnabled] = useState(user.enabled)
   const [memberOf, setMemberOf] = useState<number[]>(user.groupIds)
   const [resetting, setResetting] = useState(false)
   const toggle = (id: number) => setMemberOf((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
 
-  const save = () => {
-    run(async () => {
-      if (enabled !== user.enabled) await api.setManagedUserEnabled(user.id, enabled)
-      for (const g of groups) {
-        const before = user.groupIds.includes(g.id)
-        const after = memberOf.includes(g.id)
-        if (after && !before) await api.addMembership(user.id, g.id)
-        if (!after && before) await api.removeMembership(user.id, g.id)
-      }
-    }, `User ${user.name} saved`)
-    onClose()
+  const save = async () => {
+    if (await action.run(() => api.updateManagedUser(user.id, enabled, memberOf), `User ${user.name} saved`)) onClose()
   }
 
-  const resetPassword = (password: string) => {
-    setResetting(false)
-    run(() => api.resetUserPassword(user.id, password), `Password reset for ${user.name}`)
+  const resetPassword = async (password: string) => {
+    if (await action.run(() => api.resetUserPassword(user.id, password), `Password reset for ${user.name}`)) setResetting(false)
   }
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader><DialogTitle>Edit user · {user.name}</DialogTitle></DialogHeader>
+        {action.error && <p className="text-sm text-red-600">{action.error}</p>}
         <label className="flex items-center gap-2 text-sm font-medium text-gray-800">
           <input
             type="checkbox"
@@ -322,12 +319,12 @@ function EditUser({ user, groups, isSelf, run, onClose }: {
           <Button variant="outline" onClick={() => setResetting(true)}>Reset password</Button>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>Cancel</Button>
-            <Button onClick={save}>Save</Button>
+            <Button disabled={action.pending} onClick={save}>{action.pending ? 'Saving…' : 'Save'}</Button>
           </div>
         </DialogFooter>
       </DialogContent>
       {resetting && (
-        <ResetPassword user={user} onCancel={() => setResetting(false)} onSubmit={resetPassword} />
+        <ResetPassword user={user} error={action.error} pending={action.pending} onCancel={() => setResetting(false)} onSubmit={resetPassword} />
       )}
     </Dialog>
   )

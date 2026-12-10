@@ -115,7 +115,7 @@ pub fn router(state: AppState, assets_dir: Option<PathBuf>) -> Router {
         .route("/api/audit", get(handlers::list_audit_log))
         .route("/api/permissions", get(handlers::list_permissions))
         .route("/api/users", get(handlers::list_users).post(handlers::create_user))
-        .route("/api/users/{id}", delete(handlers::delete_user))
+        .route("/api/users/{id}", put(handlers::update_user).delete(handlers::delete_user))
         .route("/api/users/{id}/enabled", post(handlers::set_user_enabled))
         .route("/api/users/{id}/password", post(handlers::reset_user_password))
         .route("/api/users/{id}/groups", post(handlers::add_membership))

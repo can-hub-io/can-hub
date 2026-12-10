@@ -337,10 +337,9 @@ export const api = {
   listManagedUsers: () => getJson<ManagedUser[]>('/api/users'),
   createManagedUser: (name: string, password: string) => send('/api/users', 'POST', { name, password }),
   deleteManagedUser: (id: number) => send(`/api/users/${id}`, 'DELETE'),
-  setManagedUserEnabled: (id: number, enabled: boolean) => send(`/api/users/${id}/enabled`, 'POST', { enabled }),
+  updateManagedUser: (id: number, enabled: boolean, groupIds: number[]) =>
+    send(`/api/users/${id}`, 'PUT', { enabled, groupIds }),
   resetUserPassword: (id: number, password: string) => send(`/api/users/${id}/password`, 'POST', { password }),
-  addMembership: (id: number, groupId: number) => send(`/api/users/${id}/groups`, 'POST', { groupId }),
-  removeMembership: (id: number, groupId: number) => send(`/api/users/${id}/groups/${groupId}`, 'DELETE'),
   listManagedGroups: () => getJson<ManagedGroup[]>('/api/groups'),
   createManagedGroup: (name: string) => send('/api/groups', 'POST', { name }),
   deleteManagedGroup: (id: number) => send(`/api/groups/${id}`, 'DELETE'),
