@@ -2510,6 +2510,55 @@ describe("broker", []() {
             expect(reply.status).toBe(CONFIGURE_STATUS_AGENT_UNREACHABLE);
         });
 
+        it("answers unreachable when the agent does not reply in time", []() {
+            ConfigureReplyMessage reply;
+
+            sendConfigure(ADMIN_PEER, "can0", IFCONFIG_OP_APPLY);
+
+            Broker_Tick(&broker, BROKER_IFCONFIG_REPLY_TIMEOUT_US);
+            lastReply(&reply, ConfigureReplyMessage_Decode);
+
+            expect(transport.control_peers[transport.control_count - 1]).toBe((uint32_t)ADMIN_PEER);
+            expect(reply.status).toBe(CONFIGURE_STATUS_AGENT_UNREACHABLE);
+        });
+
+        it("keeps waiting for the agent before the deadline", []() {
+            sendConfigure(ADMIN_PEER, "can0", IFCONFIG_OP_APPLY);
+
+            Broker_Tick(&broker, BROKER_IFCONFIG_REPLY_TIMEOUT_US - 1);
+
+            expect(transport.control_peers[transport.control_count - 1]).toBe((uint32_t)AGENT_PEER);
+        });
+
+        it("drops the agent's reply once the request timed out", []() {
+            uint32_t request_id;
+            int control_count_after_timeout;
+
+            sendConfigure(ADMIN_PEER, "can0", IFCONFIG_OP_APPLY);
+            request_id = lastForwardedRequestId();
+            Broker_Tick(&broker, BROKER_IFCONFIG_REPLY_TIMEOUT_US);
+            control_count_after_timeout = transport.control_count;
+
+            replyFromAgent(request_id, IFCONFIG_STATUS_OK, "");
+
+            expect(transport.control_count).toBe(control_count_after_timeout);
+        });
+
+        it("frees the slots of requests the agent never answered", []() {
+            uint8_t i;
+
+            for(i=0; i<BROKER_PENDING_IFCONFIG_MAX; i++) {
+                sendConfigure(ADMIN_PEER, "can0", IFCONFIG_OP_QUERY);
+            }
+            Broker_Tick(&broker, BROKER_IFCONFIG_REPLY_TIMEOUT_US);
+            HubTransportPortMock_Reset(&transport);
+
+            sendConfigure(ADMIN_PEER, "can0", IFCONFIG_OP_QUERY);
+
+            expect(transport.control_count).toBe(1);
+            expect(transport.control_peers[0]).toBe((uint32_t)AGENT_PEER);
+        });
+
         it("denies a client whose grant stops at rw", []() {
             ConfigureReplyMessage reply;
 
