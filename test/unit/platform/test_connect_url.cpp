@@ -55,6 +55,34 @@ describe("connect_url_split_listen_address", []() {
     it("rejects an empty remainder", []() {
         expect(ConnectUrl_SplitListenAddress("", bind_address, port_text)).toBe(false);
     });
+
+    it("accepts the highest port", []() {
+        expect(ConnectUrl_SplitListenAddress("10.0.0.5:65535", bind_address, port_text)).toBe(true);
+    });
+
+    it("rejects a port that is not a number", []() {
+        expect(ConnectUrl_SplitListenAddress("abc", bind_address, port_text)).toBe(false);
+    });
+
+    it("rejects a port with trailing characters", []() {
+        expect(ConnectUrl_SplitListenAddress("10.0.0.5:7228x", bind_address, port_text)).toBe(false);
+    });
+
+    it("rejects a signed port", []() {
+        expect(ConnectUrl_SplitListenAddress("[::1]:-7228", bind_address, port_text)).toBe(false);
+    });
+
+    it("rejects port zero", []() {
+        expect(ConnectUrl_SplitListenAddress("0", bind_address, port_text)).toBe(false);
+    });
+
+    it("rejects a port past 65535", []() {
+        expect(ConnectUrl_SplitListenAddress("10.0.0.5:99999", bind_address, port_text)).toBe(false);
+    });
+
+    it("rejects a port too long to be one", []() {
+        expect(ConnectUrl_SplitListenAddress("0000007228", bind_address, port_text)).toBe(false);
+    });
 });
 
 describe("connect_url_parse", []() {
