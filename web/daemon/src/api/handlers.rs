@@ -540,6 +540,18 @@ pub(crate) async fn set_user_enabled(
     Ok(Json(ActionResult { ok: true }))
 }
 
+/// Save an edited user in one step: enabled flag and group memberships apply
+/// together or not at all.
+pub(crate) async fn update_user(
+    State(state): State<AppState>,
+    Extension(actor): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    Json(body): Json<UserUpdateBody>,
+) -> ActionResponse {
+    with_auth(&state, move |store| store.update_user(actor.0, id, body.enabled, &body.group_ids)).await?;
+    Ok(Json(ActionResult { ok: true }))
+}
+
 /// Admin password reset for another user: drops all that user's sessions so
 /// they must log in again with the new password.
 pub(crate) async fn reset_user_password(

@@ -682,6 +682,26 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
 
   /api/users/{id}:
+    put:
+      tags: [management]
+      summary: Save an edited user
+      description: >
+        Permission: users.manage. Sets the enabled flag and replaces the group
+        memberships with exactly groupIds, in one transaction: nothing applies
+        when disabling the requesting user, naming an unknown group, or leaving
+        no enabled holder of users.manage (409).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserUpdateBody' }
+      responses:
+        '200': { $ref: '#/components/responses/Action' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
     delete:
       tags: [management]
       summary: Delete a user
@@ -757,7 +777,9 @@ paths:
     delete:
       tags: [management]
       summary: Remove a user from a group
-      description: 'Permission: users.manage'
+      description: >
+        Permission: users.manage. Refuses to remove the last enabled holder of
+        users.manage from the group that grants it (409).
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
         - { name: groupId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -765,6 +787,7 @@ paths:
         '200': { $ref: '#/components/responses/Action' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /api/groups:
     get:
@@ -1298,6 +1321,15 @@ components:
       required: [name]
       properties:
         name: { type: string }
+
+    UserUpdateBody:
+      type: object
+      required: [enabled, groupIds]
+      properties:
+        enabled: { type: boolean }
+        groupIds:
+          type: array
+          items: { type: integer, format: int64 }
 
     MembershipBody:
       type: object

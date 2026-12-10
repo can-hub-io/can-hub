@@ -62,21 +62,24 @@ export function usePolling<T>(fetcher: () => Promise<T>, intervalMs = 2000) {
 // Run a mutating action, surfacing failures as an inline error string instead
 // of an alert(). On success the supplied refresh runs and, when the caller
 // names the outcome, a toast confirms it. `pending` is true for the duration so
-// callers can disable the control and stop a double submit.
+// callers can disable the control and stop a double submit. Resolves to whether
+// it succeeded, so a dialog closes or clears its inputs only then.
 export function useAction(refresh: () => void) {
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const toast = useToast()
   const run = useCallback(
-    async (action: () => Promise<void>, done?: string) => {
+    async (action: () => Promise<void>, done?: string): Promise<boolean> => {
       setError(null)
       setPending(true)
       try {
         await action()
         refresh()
         if (done) toast(done)
+        return true
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : String(cause))
+        return false
       } finally {
         setPending(false)
       }

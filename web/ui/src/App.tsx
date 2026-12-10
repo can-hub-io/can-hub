@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowRightLeft, Cable, ChevronRight, Cpu, DoorClosed, Fingerprint, LayoutDashboard, Lock, Menu, Plug, ScrollText, Share2,
   Users as UsersIcon, type LucideIcon,
@@ -51,7 +51,7 @@ function App() {
 }
 
 function Console({ auth, onLogout }: { auth: AuthState; onLogout: () => void }) {
-  const allowed = NAV.filter((item) => auth.permissions.includes(item.permission))
+  const allowed = useMemo(() => NAV.filter((item) => auth.permissions.includes(item.permission)), [auth.permissions])
   const [tab, setTab] = useState<Tab>(() => {
     const fromHash = window.location.hash.replace(/^#/, '') as Tab
     return allowed.find((item) => item.id === fromHash)?.id ?? allowed[0]?.id ?? 'dashboard'
@@ -62,6 +62,16 @@ function Console({ auth, onLogout }: { auth: AuthState; onLogout: () => void }) 
   useEffect(() => {
     window.location.hash = tab
   }, [tab])
+
+  useEffect(() => {
+    const followHash = () => {
+      const fromHash = window.location.hash.replace(/^#/, '')
+      const target = allowed.find((item) => item.id === fromHash)
+      if (target) setTab(target.id)
+    }
+    window.addEventListener('hashchange', followHash)
+    return () => window.removeEventListener('hashchange', followHash)
+  }, [allowed])
 
   const logout = async () => {
     await api.logout()

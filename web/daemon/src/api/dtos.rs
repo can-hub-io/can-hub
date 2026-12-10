@@ -689,6 +689,13 @@ pub(crate) struct NameBody {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct UserUpdateBody {
+    pub enabled: bool,
+    pub group_ids: Vec<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct MembershipBody {
     pub group_id: i64,
 }

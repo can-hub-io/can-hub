@@ -317,6 +317,37 @@ impl AuthStore {
         Ok(())
     }
 
+    /// Apply an edited user in one transaction: its enabled flag and exactly the
+    /// listed groups. Nothing is applied when any part is refused: disabling
+    /// yourself, or leaving no enabled holder of `users.manage`.
+    pub fn update_user(&self, actor_id: i64, user_id: i64, enabled: bool, group_ids: &[i64]) -> Result<(), StoreError> {
+        if !enabled && actor_id == user_id {
+            return Err(StoreError::Conflict("cannot disable your own account"));
+        }
+        let transaction = self.connection.unchecked_transaction()?;
+        let before = users_manage_holder_count(&transaction)?;
+        let updated =
+            transaction.execute("UPDATE users SET enabled = ?1 WHERE id = ?2", params![enabled as i64, user_id])?;
+        if updated == 0 {
+            return Err(StoreError::Conflict("no such user"));
+        }
+        transaction.execute("DELETE FROM user_groups WHERE user_id = ?1", params![user_id])?;
+        for group_id in group_ids {
+            let inserted = transaction.execute(
+                "INSERT OR IGNORE INTO user_groups (user_id, group_id) SELECT ?1, id FROM groups WHERE id = ?2",
+                params![user_id, group_id],
+            )?;
+            if inserted == 0 && !membership_exists(&transaction, user_id, *group_id)? {
+                return Err(StoreError::Conflict("no such group"));
+            }
+        }
+        if before > 0 && users_manage_holder_count(&transaction)? == 0 {
+            return Err(StoreError::Conflict("would leave no account with users.manage"));
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     /// Delete a user. Refuses to target the requesting user or to remove the
     /// last enabled holder of `users.manage`.
     pub fn delete_user(&self, actor_id: i64, user_id: i64) -> Result<(), StoreError> {
@@ -418,11 +449,18 @@ impl AuthStore {
         Ok(())
     }
 
+    /// Refuses to remove the last enabled holder of `users.manage`.
     pub fn remove_user_from_group(&self, user_id: i64, group_id: i64) -> Result<(), StoreError> {
-        self.connection.execute(
+        let transaction = self.connection.unchecked_transaction()?;
+        let before = users_manage_holder_count(&transaction)?;
+        transaction.execute(
             "DELETE FROM user_groups WHERE user_id = ?1 AND group_id = ?2",
             params![user_id, group_id],
         )?;
+        if before > 0 && users_manage_holder_count(&transaction)? == 0 {
+            return Err(StoreError::Conflict("would leave no account with users.manage"));
+        }
+        transaction.commit()?;
         Ok(())
     }
 
@@ -589,6 +627,15 @@ fn ensure_group_id(connection: &Connection, name: &str) -> Result<i64, StoreErro
 
 /// Number of enabled users with the `users.manage` permission through any of
 /// their groups — the population that must never reach zero (lockout).
+fn membership_exists(connection: &Connection, user_id: i64, group_id: i64) -> Result<bool, StoreError> {
+    let count: i64 = connection.query_row(
+        "SELECT COUNT(*) FROM user_groups WHERE user_id = ?1 AND group_id = ?2",
+        params![user_id, group_id],
+        |row| row.get(0),
+    )?;
+    Ok(count > 0)
+}
+
 fn users_manage_holder_count(connection: &Connection) -> Result<i64, StoreError> {
     let count: i64 = connection.query_row(
         "SELECT COUNT(DISTINCT u.id)
@@ -791,6 +838,70 @@ mod tests {
         // `other` (no users.manage) deleting the only admin would lock everyone out.
         assert!(matches!(store.delete_user(other, admin), Err(StoreError::Conflict(_))));
         assert!(matches!(store.set_user_enabled(other, admin, false), Err(StoreError::Conflict(_))));
+    }
+
+    #[test]
+    fn an_edited_user_gets_its_flag_and_exactly_the_listed_groups() {
+        let store = AuthStore::open_in_memory().unwrap();
+        let admin = admin_with_users_manage(&store, "admin");
+        let user = store.create_user("op", "password1", true).unwrap();
+        let viewers = store.create_group("viewers").unwrap();
+        let pinners = store.create_group("pinners").unwrap();
+        store.add_user_to_group(user, viewers).unwrap();
+
+        store.update_user(admin, user, false, &[pinners]).unwrap();
+
+        assert_eq!(store.user_group_ids(user).unwrap(), vec![pinners]);
+        assert_eq!(store.verify_login("op", "password1").unwrap(), None);
+    }
+
+    #[test]
+    fn a_refused_user_edit_applies_nothing() {
+        let store = AuthStore::open_in_memory().unwrap();
+        let admin = admin_with_users_manage(&store, "admin");
+        let other = store.create_user("other", "password1", true).unwrap();
+        let viewers = store.create_group("viewers").unwrap();
+        let before = store.user_group_ids(admin).unwrap();
+
+        let refused = store.update_user(other, admin, true, &[viewers]);
+
+        assert!(matches!(refused, Err(StoreError::Conflict(_))));
+        assert_eq!(store.user_group_ids(admin).unwrap(), before);
+    }
+
+    #[test]
+    fn a_user_edit_naming_an_unknown_group_applies_nothing() {
+        let store = AuthStore::open_in_memory().unwrap();
+        let admin = admin_with_users_manage(&store, "admin");
+        let user = store.create_user("op", "password1", true).unwrap();
+        let viewers = store.create_group("viewers").unwrap();
+        store.add_user_to_group(user, viewers).unwrap();
+
+        let refused = store.update_user(admin, user, false, &[9999]);
+
+        assert!(matches!(refused, Err(StoreError::Conflict(_))));
+        assert_eq!(store.user_group_ids(user).unwrap(), vec![viewers]);
+        assert_eq!(store.verify_login("op", "password1").unwrap(), Some(user));
+    }
+
+    #[test]
+    fn cannot_leave_the_last_admin_without_its_group() {
+        let store = AuthStore::open_in_memory().unwrap();
+        let admin = admin_with_users_manage(&store, "admin");
+        let group = store.user_group_ids(admin).unwrap()[0];
+
+        let removed = store.remove_user_from_group(admin, group);
+
+        assert!(matches!(removed, Err(StoreError::Conflict(_))));
+        assert_eq!(store.user_group_ids(admin).unwrap(), vec![group]);
+    }
+
+    #[test]
+    fn cannot_disable_yourself_through_an_edit() {
+        let store = AuthStore::open_in_memory().unwrap();
+        let me = admin_with_users_manage(&store, "me");
+
+        assert!(matches!(store.update_user(me, me, false, &[]), Err(StoreError::Conflict(_))));
     }
 
     #[test]
