@@ -11,6 +11,7 @@
 #define HELLO_CAP_RELIABLE_CHANNELS (1u << 0)
 #define HELLO_CAP_TRANSACTIONS (1u << 1)
 #define HELLO_CAP_ISOTP (1u << 2)
+#define HELLO_CAP_TXN_HEARTBEAT (1u << 3)
 
 typedef enum tpeer_role_e {
     kPEER_ROLE_AGENT = 1,

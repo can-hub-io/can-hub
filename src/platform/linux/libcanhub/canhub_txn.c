@@ -59,6 +59,7 @@ static const char *const REASON_NAMES[] = {
     "sequence_error",
     "wait_limit",
     "unsupported",
+    "agent_unresponsive",
 };
 
 static const uint8_t EMPTY_FRAME[1] = { 0 };
@@ -605,6 +606,9 @@ static int32_t beginResult(uint8_t begin_status)
     if (begin_status == kTXN_BEGIN_STATUS_RELIABLE_CHANNEL_REQUIRED) {
         return CANHUB_ERR_STATE;
     }
+    if (begin_status == kTXN_BEGIN_STATUS_AGENT_UNRESPONSIVE) {
+        return CANHUB_ERR_AGENT_UNREACHABLE;
+    }
     return CANHUB_ERR_ARGUMENT;
 }
 
@@ -621,6 +625,9 @@ static const char *beginDetail(uint8_t begin_status)
     }
     if (begin_status == kTXN_BEGIN_STATUS_RELIABLE_CHANNEL_REQUIRED) {
         return "transaction refused: no reliable path to the agent: open the interface reliable, or close another reliable channel on this agent";
+    }
+    if (begin_status == kTXN_BEGIN_STATUS_AGENT_UNRESPONSIVE) {
+        return "the agent did not grant the transaction in time";
     }
     return "transaction refused: invalid request";
 }

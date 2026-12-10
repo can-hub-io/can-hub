@@ -136,6 +136,7 @@ void TransactionRunner_Begin(
     self->consumed_bytes = 0;
     self->reported_bytes = 0;
     self->report_due_us = 0;
+    self->last_report_us = now_us;
     self->idle_timeout_us = idleTimeoutUs(begin);
     self->keepalive = begin->keepalive;
     self->last_frame_us = now_us;
@@ -273,6 +274,7 @@ uint64_t TransactionRunner_NextWakeUs(const TransactionRunner *self)
     }
 
     wake_us = earliestWake(wake_us, self->report_due_us);
+    wake_us = earliestWake(wake_us, self->last_report_us + TRANSACTION_HEARTBEAT_US);
     if (self->current.phase == kTRANSACTION_PHASE_IDLE) {
         if (!StepRing_IsEmpty(&self->ring) || self->steps_ended) {
             return self->last_tick_us;
@@ -731,6 +733,10 @@ static void flushProgress(TransactionRunner *self, uint64_t now_us)
 {
     uint32_t pending = self->consumed_bytes - self->reported_bytes;
 
+    if (now_us - self->last_report_us >= TRANSACTION_HEARTBEAT_US) {
+        reportProgress(self);
+        return;
+    }
     if (pending == 0) {
         return;
     }
@@ -757,6 +763,7 @@ static void reportProgress(TransactionRunner *self)
     progress.consumed_bytes = self->consumed_bytes;
     self->reported_bytes = self->consumed_bytes;
     self->report_due_us = 0;
+    self->last_report_us = self->last_tick_us;
 
     self->port.report_progress(self->port.context, &progress);
 }

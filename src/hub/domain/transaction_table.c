@@ -4,6 +4,7 @@
 
 static bool isInUse(const RelayedTransaction *transaction);
 static bool holdsLease(const RelayedTransaction *transaction);
+static bool isOverdue(const RelayedTransaction *transaction, uint64_t now_us);
 
 /* ---------- public ---------- */
 
@@ -24,6 +25,7 @@ RelayedTransaction *TransactionTable_Open(TransactionTable *self, const RelayedT
         if (!isInUse(&self->entries[i])) {
             self->entries[i] = *request;
             self->entries[i].state = kTRANSACTION_RELAY_STATE_PENDING;
+            self->open_count++;
             return &self->entries[i];
         }
     }
@@ -44,6 +46,9 @@ void TransactionTable_Close(TransactionTable *self, RelayedTransaction *transact
 {
     if (holdsLease(transaction)) {
         self->active_leases--;
+    }
+    if (isInUse(transaction)) {
+        self->open_count--;
     }
     memset(transaction, 0, sizeof(*transaction));
 }
@@ -90,6 +95,26 @@ RelayedTransaction *TransactionTable_NextForClient(TransactionTable *self, uint3
     return NULL;
 }
 
+RelayedTransaction *TransactionTable_NextOverdue(TransactionTable *self, uint64_t now_us, uint16_t *iterator)
+{
+    RelayedTransaction *transaction;
+
+    while (*iterator < TRANSACTION_TABLE_MAX) {
+        transaction = &self->entries[*iterator];
+        (*iterator)++;
+        if (isOverdue(transaction, now_us)) {
+            return transaction;
+        }
+    }
+
+    return NULL;
+}
+
+bool TransactionTable_IsEmpty(const TransactionTable *self)
+{
+    return self->open_count == 0;
+}
+
 bool TransactionTable_AnyLease(const TransactionTable *self)
 {
     return self->active_leases > 0;
@@ -125,4 +150,16 @@ static bool isInUse(const RelayedTransaction *transaction)
 static bool holdsLease(const RelayedTransaction *transaction)
 {
     return transaction->state == kTRANSACTION_RELAY_STATE_ACTIVE && transaction->exclusive;
+}
+
+static bool isOverdue(const RelayedTransaction *transaction, uint64_t now_us)
+{
+    if (transaction->state == kTRANSACTION_RELAY_STATE_PENDING) {
+        return now_us - transaction->started_at_us >= TRANSACTION_GRANT_TIMEOUT_US;
+    }
+    if (transaction->state == kTRANSACTION_RELAY_STATE_ACTIVE && transaction->heartbeat) {
+        return now_us - transaction->last_heard_us >= TRANSACTION_SILENCE_TIMEOUT_US;
+    }
+
+    return false;
 }

@@ -14,13 +14,16 @@
  * Frames are matched as they arrive (OnFrame) but the sequence only moves on
  * Tick, which carries the time: the platform ticks right after every batch of
  * events, so a matched answer costs no extra latency, and NextWakeUs tells it
- * when the runner needs a tick without one.
+ * when the runner needs a tick without one. While a transaction is active it
+ * reports progress at least every TRANSACTION_HEARTBEAT_US, steps completed or
+ * not, so the hub can tell a busy agent from a silent one.
  */
 
 #define TRANSACTION_STARVATION_TIMEOUT_US 5000000
 #define TRANSACTION_TX_RETRY_US 1000
 #define TRANSACTION_DEFAULT_TX_TIMEOUT_MS 1000
 #define TRANSACTION_PROGRESS_FLUSH_US 10000
+#define TRANSACTION_HEARTBEAT_US 1000000
 #define TRANSACTION_STEPS_PER_TICK_MAX 64
 #define TRANSACTION_EARLY_FRAMES_MAX 16
 
@@ -75,6 +78,7 @@ typedef struct {
     uint32_t consumed_bytes;
     uint32_t reported_bytes;
     uint64_t report_due_us;
+    uint64_t last_report_us;
     uint64_t starve_deadline_us;
     uint64_t next_transmit_us;
     uint64_t last_tick_us;

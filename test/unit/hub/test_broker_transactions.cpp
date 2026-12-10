@@ -29,6 +29,7 @@ extern "C" {
 #define RELIABLE_WRITE (OPEN_FLAG_RELIABLE | OPEN_FLAG_WANT_WRITE)
 #define MESSAGE_BUFFER_SIZE 512
 #define AGENT_CAPABILITIES (HELLO_CAP_RELIABLE_CHANNELS | HELLO_CAP_TRANSACTIONS)
+#define HEARTBEAT_AGENT_CAPABILITIES (AGENT_CAPABILITIES | HELLO_CAP_TXN_HEARTBEAT)
 
 static Broker broker;
 static HubTransportPortMock transport;
@@ -46,6 +47,7 @@ static void openCan0KeepingReplies(uint32_t peer_id, uint8_t open_flags);
 static void beginFrom(uint32_t peer_id, uint8_t channel, uint8_t flags);
 static void agentAnswersBegin(uint8_t status, uint16_t txn_id, uint32_t window_bytes);
 static void agentReportsProgress(uint16_t txn_id, uint32_t completed_steps, uint32_t consumed_bytes);
+static void agentHeartbeatAt(uint16_t txn_id, uint64_t now_us);
 static void agentReportsStatus(uint16_t txn_id, uint8_t state, uint8_t reason, uint32_t completed_steps);
 static size_t encodeOneStep(uint8_t channel, uint8_t *buffer, size_t buffer_size);
 static bool stepsFromClientStream(uint32_t peer_id, uint8_t channel);
@@ -436,6 +438,91 @@ describe("broker transactions", []() {
         });
     });
 
+    describe("timeouts", []() {
+        beforeEach([]() {
+            startHub(NULL, HEARTBEAT_AGENT_CAPABILITIES);
+            client_channel = openCan0(CLIENT_PEER, RELIABLE_WRITE);
+            beginFrom(CLIENT_PEER, client_channel, TXN_BEGIN_FLAG_EXCLUSIVE);
+        });
+
+        it("answers agent unresponsive when the agent does not grant in time", []() {
+            TxnBeginAckMessage ack;
+
+            Broker_Tick(&broker, TRANSACTION_GRANT_TIMEOUT_US);
+            ack = lastBeginAckTo(CLIENT_PEER);
+
+            expect(ack.status).toBe((uint8_t)kTXN_BEGIN_STATUS_AGENT_UNRESPONSIVE);
+            expect(ack.channel).toBe(client_channel);
+            expect(TransactionTable_ForAgent(&broker.transactions, AGENT_PEER) == NULL).toBe(true);
+        });
+
+        it("waits for the grant until the deadline", []() {
+            HubTransportPortMock_Reset(&transport);
+
+            Broker_Tick(&broker, TRANSACTION_GRANT_TIMEOUT_US - 1);
+
+            expect(lastControlIndex(CLIENT_PEER, kMESSAGE_TYPE_TXN_BEGIN_ACK)).toBe(-1);
+            expect(TransactionTable_ForAgent(&broker.transactions, AGENT_PEER) != NULL).toBe(true);
+        });
+
+        it("cancels a grant that arrives after the deadline", []() {
+            TxnAbortMessage abort_message;
+            int32_t index;
+
+            Broker_Tick(&broker, TRANSACTION_GRANT_TIMEOUT_US);
+            HubTransportPortMock_Reset(&transport);
+
+            agentAnswersBegin(kTXN_BEGIN_STATUS_OK, TXN_ID, AGENT_WINDOW);
+            index = lastControlIndex(AGENT_PEER, kMESSAGE_TYPE_TXN_ABORT);
+            TxnAbortMessage_Decode(&abort_message, transport.control_log[index] + MESSAGE_HEADER_SIZE, TXN_ABORT_BODY_SIZE);
+
+            expect(abort_message.txn_id).toBe((uint16_t)TXN_ID);
+            expect(lastControlIndex(CLIENT_PEER, kMESSAGE_TYPE_TXN_BEGIN_ACK)).toBe(-1);
+        });
+
+        it("aborts a granted transaction whose agent fell silent and releases the lease", []() {
+            TxnStatusMessage status;
+            int32_t agent_abort;
+
+            agentAnswersBegin(kTXN_BEGIN_STATUS_OK, TXN_ID, AGENT_WINDOW);
+            HubTransportPortMock_Reset(&transport);
+
+            Broker_Tick(&broker, TRANSACTION_SILENCE_TIMEOUT_US);
+            status = lastStatusTo(CLIENT_PEER);
+            agent_abort = lastControlIndex(AGENT_PEER, kMESSAGE_TYPE_TXN_ABORT);
+
+            expect(status.state).toBe((uint8_t)kTXN_STATE_ABORTED);
+            expect(status.reason).toBe((uint8_t)kTXN_REASON_AGENT_UNRESPONSIVE);
+            expect(status.txn_id).toBe((uint16_t)TXN_ID);
+            expect(agent_abort >= 0).toBe(true);
+            expect(TransactionTable_AnyLease(&broker.transactions)).toBe(false);
+        });
+
+        it("keeps a transaction whose agent's heartbeat arrives", []() {
+            agentAnswersBegin(kTXN_BEGIN_STATUS_OK, TXN_ID, AGENT_WINDOW);
+            agentHeartbeatAt(TXN_ID, TRANSACTION_SILENCE_TIMEOUT_US - 1);
+            HubTransportPortMock_Reset(&transport);
+
+            Broker_Tick(&broker, TRANSACTION_SILENCE_TIMEOUT_US);
+
+            expect(lastControlIndex(CLIENT_PEER, kMESSAGE_TYPE_TXN_STATUS)).toBe(-1);
+            expect(TransactionTable_AnyLease(&broker.transactions)).toBe(true);
+        });
+
+        it("leaves an agent without the heartbeat to report at its own pace", []() {
+            startHub(NULL, AGENT_CAPABILITIES);
+            client_channel = openCan0(CLIENT_PEER, RELIABLE_WRITE);
+            beginFrom(CLIENT_PEER, client_channel, TXN_BEGIN_FLAG_EXCLUSIVE);
+            agentAnswersBegin(kTXN_BEGIN_STATUS_OK, TXN_ID, AGENT_WINDOW);
+            HubTransportPortMock_Reset(&transport);
+
+            Broker_Tick(&broker, 2 * TRANSACTION_SILENCE_TIMEOUT_US);
+
+            expect(lastControlIndex(CLIENT_PEER, kMESSAGE_TYPE_TXN_STATUS)).toBe(-1);
+            expect(TransactionTable_AnyLease(&broker.transactions)).toBe(true);
+        });
+    });
+
     describe("disconnects", []() {
         beforeEach([]() {
             startHub(NULL, AGENT_CAPABILITIES);
@@ -579,6 +666,16 @@ static void agentReportsProgress(uint16_t txn_id, uint32_t completed_steps, uint
 
     encoded_size = TxnProgressMessage_Encode(&progress, encoded, sizeof(encoded));
     events.on_peer_control(events.context, AGENT_PEER, encoded, encoded_size, 0);
+}
+
+static void agentHeartbeatAt(uint16_t txn_id, uint64_t now_us)
+{
+    TxnProgressMessage progress = { AGENT_CHANNEL, txn_id, 0, 0 };
+    uint8_t encoded[MESSAGE_BUFFER_SIZE];
+    size_t encoded_size;
+
+    encoded_size = TxnProgressMessage_Encode(&progress, encoded, sizeof(encoded));
+    events.on_peer_control(events.context, AGENT_PEER, encoded, encoded_size, now_us);
 }
 
 static void agentReportsStatus(uint16_t txn_id, uint8_t state, uint8_t reason, uint32_t completed_steps)
