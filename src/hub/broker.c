@@ -719,6 +719,9 @@ static void handleList(Broker *self, HubPeer *peer, const MessageHeader *header,
     ListReplyMessage reply;
     uint8_t encoded[CONTROL_BUFFER_SIZE];
 
+    if (peer->role != kHUB_PEER_ROLE_CLIENT && peer->role != kHUB_PEER_ROLE_ADMIN) {
+        return;
+    }
     if (!ListMessage_Decode(&list, payload, header->length)) {
         return;
     }
