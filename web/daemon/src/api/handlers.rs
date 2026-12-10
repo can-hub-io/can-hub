@@ -3,8 +3,9 @@
 
 use std::collections::HashSet;
 use std::net::SocketAddr;
+use std::time::Duration;
 
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::ws::{close_code, CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, Path, State};
 use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
@@ -269,27 +270,56 @@ fn parse_level(raw: &str) -> Result<AclLevel, ApiError> {
 
 // ------------------------------------------------------------- telemetry
 
+/// How often an open telemetry socket re-checks the session it was opened
+/// with: a logout, a password change or an expiry closes it within this.
+const TELEMETRY_SESSION_RECHECK: Duration = Duration::from_secs(1);
+
 /// Telemetry WebSocket: subscribe to the shared broadcast and forward each
 /// frame as JSON. One poll loop fills the broadcast for every subscriber.
-pub(crate) async fn telemetry_ws(ws: WebSocketUpgrade, State(state): State<AppState>) -> Response {
+pub(crate) async fn telemetry_ws(ws: WebSocketUpgrade, State(state): State<AppState>, headers: HeaderMap) -> Response {
     let receiver = state.telemetry.subscribe();
-    ws.on_upgrade(move |socket| telemetry_stream(socket, receiver))
+    let token = cookie_value(&headers, SESSION_COOKIE).unwrap_or_default();
+    ws.on_upgrade(move |socket| telemetry_stream(socket, receiver, state, token))
 }
 
-async fn telemetry_stream(mut socket: WebSocket, mut receiver: broadcast::Receiver<std::sync::Arc<TelemetryFrame>>) {
+async fn telemetry_stream(
+    mut socket: WebSocket,
+    mut receiver: broadcast::Receiver<std::sync::Arc<TelemetryFrame>>,
+    state: AppState,
+    token: String,
+) {
+    let mut recheck = tokio::time::interval(TELEMETRY_SESSION_RECHECK);
     loop {
-        match receiver.recv().await {
-            Ok(frame) => {
-                let Ok(json) = serde_json::to_string(&*frame) else { continue };
-                if socket.send(Message::Text(json.into())).await.is_err() {
-                    break;
+        tokio::select! {
+            received = receiver.recv() => match received {
+                Ok(frame) => {
+                    let Ok(json) = serde_json::to_string(&*frame) else { continue };
+                    if socket.send(Message::Text(json.into())).await.is_err() {
+                        return;
+                    }
+                }
+                // Slow subscriber fell behind: skip to the latest, do not disconnect.
+                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(broadcast::error::RecvError::Closed) => return,
+            },
+            _ = recheck.tick() => {
+                if !session_alive(&state, &token).await {
+                    close_ended_session(socket).await;
+                    return;
                 }
             }
-            // Slow subscriber fell behind: skip to the latest, do not disconnect.
-            Err(broadcast::error::RecvError::Lagged(_)) => continue,
-            Err(broadcast::error::RecvError::Closed) => break,
         }
     }
+}
+
+async fn session_alive(state: &AppState, token: &str) -> bool {
+    let token = token.to_string();
+    matches!(with_auth(state, move |store| store.validate_session(&token)).await, Ok(Some(_)))
+}
+
+async fn close_ended_session(mut socket: WebSocket) {
+    let frame = CloseFrame { code: close_code::POLICY, reason: "session ended".into() };
+    let _ = socket.send(Message::Close(Some(frame))).await;
 }
 
 // ------------------------------------------------------------------ auth

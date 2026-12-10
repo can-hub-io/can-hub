@@ -253,3 +253,87 @@ async fn replacing_a_pin_needs_the_pins_permission() {
     assert_eq!(as_pinner, StatusCode::BAD_GATEWAY);
     assert_eq!(as_viewer, StatusCode::FORBIDDEN);
 }
+
+fn last_audit_target(state: &AppState) -> String {
+    let store = state.auth.lock().unwrap();
+    store.list_audit(1).unwrap().remove(0).target
+}
+
+#[tokio::test]
+async fn an_audited_acl_change_records_its_subject_object_and_level() {
+    let state = make_state();
+    let admin = seed_session(&state, "acler", &[Permission::AclManage]);
+    let body = r#"{"fingerprintHex":"ab12","agentName":"truck42","interfaceName":"can0","level":"rw"}"#;
+
+    status_of(state.clone(), json_with_session(Method::POST, "/api/acls", &admin, body)).await;
+    let target = last_audit_target(&state);
+
+    assert!(target.starts_with("/api/acls "));
+    assert!(target.contains("truck42"));
+    assert!(target.contains("ab12"));
+    assert!(target.contains(r#""level":"rw""#));
+}
+
+#[tokio::test]
+async fn an_audited_user_creation_never_records_the_password() {
+    let state = make_state();
+    let admin = seed_session(&state, "manager", &[Permission::UsersManage]);
+    let body = r#"{"name":"ana","password":"hunter2pass"}"#;
+
+    status_of(state.clone(), json_with_session(Method::POST, "/api/users", &admin, body)).await;
+    let target = last_audit_target(&state);
+
+    assert!(target.contains("ana"));
+    assert!(!target.contains("hunter2pass"));
+}
+
+const WEBSOCKET_CLOSE_OPCODE: u8 = 0x8;
+const SESSION_END_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// A bare WebSocket handshake over TCP: enough to watch the server's frames.
+async fn open_telemetry_socket(address: SocketAddr, session: &SessionTokens) -> tokio::net::TcpStream {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    let handshake = format!(
+        "GET /api/telemetry/ws HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+         Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\
+         Cookie: canhub_session={}\r\n\r\n",
+        session.session_token
+    );
+    stream.write_all(handshake.as_bytes()).await.unwrap();
+    let mut response = Vec::new();
+    while !response.ends_with(b"\r\n\r\n") {
+        response.push(stream.read_u8().await.unwrap());
+    }
+    assert!(String::from_utf8_lossy(&response).starts_with("HTTP/1.1 101"));
+    stream
+}
+
+async fn next_frame_opcode(stream: &mut tokio::net::TcpStream) -> u8 {
+    use tokio::io::AsyncReadExt;
+
+    let first = stream.read_u8().await.unwrap();
+    first & 0x0f
+}
+
+async fn serve(state: AppState) -> SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let app = router(state, None).into_make_service_with_connect_info::<SocketAddr>();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    address
+}
+
+#[tokio::test]
+async fn the_telemetry_socket_closes_once_its_session_is_revoked() {
+    let state = make_state();
+    let viewer = seed_session(&state, "watcher", &[Permission::ViewsRead]);
+    let address = serve(state.clone()).await;
+    let mut socket = open_telemetry_socket(address, &viewer).await;
+
+    state.auth.lock().unwrap().delete_session(&viewer.session_token).unwrap();
+    let opcode = tokio::time::timeout(SESSION_END_WAIT, next_frame_opcode(&mut socket)).await.unwrap();
+
+    assert_eq!(opcode, WEBSOCKET_CLOSE_OPCODE);
+}

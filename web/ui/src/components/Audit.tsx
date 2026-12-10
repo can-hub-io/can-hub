@@ -29,7 +29,7 @@ export function Audit() {
               <Td className="whitespace-nowrap text-gray-500">{new Date(entry.at * 1000).toLocaleString()}</Td>
               <Td className="font-medium text-gray-900">{entry.actor}</Td>
               <Td className="font-mono text-xs">{entry.action}</Td>
-              <Td className="font-mono text-xs">{entry.target}</Td>
+              <Td className="whitespace-normal break-all font-mono text-xs">{entry.target}</Td>
               <Td className="text-right"><Badge variant={statusVariant(entry.status)}>{entry.status}</Badge></Td>
             </Tr>
           ))}

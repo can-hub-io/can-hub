@@ -4,6 +4,7 @@
 
 use std::net::SocketAddr;
 
+use axum::body::{to_bytes, Body};
 use axum::extract::{Request, State};
 use axum::http::header::COOKIE;
 use axum::http::{HeaderMap, Method, StatusCode};
@@ -19,6 +20,9 @@ use super::{with_auth, AppState};
 pub(crate) const SESSION_COOKIE: &str = "canhub_session";
 const CSRF_HEADER: &str = "x-csrf-token";
 const FORWARDED_FOR_HEADER: &str = "x-forwarded-for";
+const AUDITED_BODY_LIMIT: usize = 64 * 1024;
+const AUDIT_DETAIL_MAX: usize = 512;
+const SECRET_KEY_PARTS: [&str; 3] = ["password", "token", "secret"];
 
 /// The authenticated user id, injected into request extensions by the gate so
 /// handlers can enforce actor-aware rules (anti-lockout) without re-validating.
@@ -62,6 +66,13 @@ pub(crate) async fn require_permission(
     }
 
     request.extensions_mut().insert(CurrentUser(user_id));
+    let mut body_detail = String::new();
+    if mutating {
+        let (parts, body) = request.into_parts();
+        let Ok(bytes) = to_bytes(body, AUDITED_BODY_LIMIT).await else { return payload_too_large() };
+        body_detail = audited_body(&bytes);
+        request = Request::from_parts(parts, Body::from(bytes));
+    }
     let response = next.run(request).await;
 
     if mutating {
@@ -72,13 +83,53 @@ pub(crate) async fn require_permission(
             .unwrap_or_else(|| format!("#{user_id}"));
         let status = response.status().as_u16();
         let action = method.to_string();
+        let target = audit_target(&path, &body_detail);
         let _ = with_auth(&state, move |store| {
-            store.record_audit(Some(user_id), &actor, &action, &path, status)
+            store.record_audit(Some(user_id), &actor, &action, &target, status)
         })
         .await;
     }
 
     response
+}
+
+/// What a mutation touched: the path names the resource, the body the values
+/// (subject, object, level, member...). Secrets never reach the log.
+pub(crate) fn audit_target(path: &str, body_detail: &str) -> String {
+    if body_detail.is_empty() {
+        return path.to_string();
+    }
+    format!("{path} {body_detail}")
+}
+
+pub(crate) fn audited_body(bytes: &[u8]) -> String {
+    let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(bytes) else { return String::new() };
+    drop_secrets(&mut value);
+    let detail = value.to_string();
+    if detail.len() <= AUDIT_DETAIL_MAX {
+        return detail;
+    }
+    let mut end = AUDIT_DETAIL_MAX;
+    while !detail.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}…", &detail[..end])
+}
+
+fn drop_secrets(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(fields) => {
+            fields.retain(|key, _| !is_secret_key(key));
+            fields.values_mut().for_each(drop_secrets);
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(drop_secrets),
+        _ => {}
+    }
+}
+
+fn is_secret_key(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    SECRET_KEY_PARTS.iter().any(|part| key.contains(part))
 }
 
 pub(crate) fn is_mutating(method: &Method) -> bool {
@@ -132,6 +183,10 @@ pub(crate) fn unauthorized() -> Response {
     (StatusCode::UNAUTHORIZED, Json(ErrorBody { error: "authentication required".into() })).into_response()
 }
 
+fn payload_too_large() -> Response {
+    (StatusCode::PAYLOAD_TOO_LARGE, Json(ErrorBody { error: "request body too large".into() })).into_response()
+}
+
 pub(crate) fn forbidden() -> Response {
     (StatusCode::FORBIDDEN, Json(ErrorBody { error: "insufficient permission".into() })).into_response()
 }
@@ -166,5 +221,42 @@ mod tests {
     #[test]
     fn trusted_proxy_without_header_falls_back_to_peer() {
         assert_eq!(client_limiter_key(true, &HeaderMap::new(), remote()), "ip:203.0.113.7");
+    }
+
+    #[test]
+    fn audited_body_keeps_what_was_touched() {
+        let body = br#"{"fingerprintHex":"ab12","agentName":"truck42","interfaceName":"can0","level":"rw"}"#;
+
+        let detail = audited_body(body);
+
+        assert!(detail.contains(r#""agentName":"truck42""#));
+        assert!(detail.contains(r#""level":"rw""#));
+    }
+
+    #[test]
+    fn audited_body_drops_every_secret_at_any_depth() {
+        let body = br#"{"name":"ana","password":"hunter2pass","nested":{"newPassword":"x1","apiToken":"t","clientSecret":"s"}}"#;
+
+        let detail = audited_body(body);
+
+        assert!(detail.contains(r#""name":"ana""#));
+        for secret in ["hunter2pass", "x1", "apiToken", "clientSecret", "assword"] {
+            assert!(!detail.contains(secret), "{secret} leaked in {detail}");
+        }
+    }
+
+    #[test]
+    fn audited_body_is_capped() {
+        let body = format!(r#"{{"name":"{}"}}"#, "é".repeat(AUDIT_DETAIL_MAX));
+
+        let detail = audited_body(body.as_bytes());
+
+        assert!(detail.len() <= AUDIT_DETAIL_MAX + "…".len());
+        assert!(detail.ends_with('…'));
+    }
+
+    #[test]
+    fn a_body_that_is_not_json_adds_nothing() {
+        assert_eq!(audit_target("/api/users/3", &audited_body(b"")), "/api/users/3");
     }
 }
