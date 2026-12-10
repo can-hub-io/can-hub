@@ -9,10 +9,11 @@ Documentation     Scaling of the four transports under a growing fleet. Fixed to
 ...               we report the aggregate across all clients: received, lost, out-of-order,
 ...               frame rate, latency and jitter.
 ...
-...               Hub peer ceiling: PEER_DIRECTORY_MAX / QUIC_SERVER_PEERS_MAX = 64, so a
-...               level is 2N peers. Level 32 (64 peers) is the edge; levels 64/128 need
-...               those caps raised — tracked in issue #143. If level 32 fails on the peer
-...               limit, that is the documented ceiling, not a regression.
+...               A level is 2N peers, well under HUB_PEERS_MAX (512). The ceiling is the
+...               interface registry: INTERFACE_REGISTRY_MAX = 256 and the pattern averages
+...               2.2 interfaces per agent, so level 64 (140 interfaces) fits and level 128
+...               (282) would not. Agents past the cap are refused at REGISTER, and the
+...               aggregate would still pass on the agents that fit, so there is no level 128.
 Library           BenchKeywords
 Variables         bench_variables.py
 Suite Setup       Setup Bench    ${BENCH}
@@ -30,21 +31,25 @@ tcp level 4                       tcp       7228    ${False}    ${4}
 tcp level 8                       tcp       7228    ${False}    ${8}
 tcp level 16                      tcp       7228    ${False}    ${16}
 tcp level 32                      tcp       7228    ${False}    ${32}
+tcp level 64                      tcp       7228    ${False}    ${64}
 tls level 2                       tls       7227    ${False}    ${2}
 tls level 4                       tls       7227    ${False}    ${4}
 tls level 8                       tls       7227    ${False}    ${8}
 tls level 16                      tls       7227    ${False}    ${16}
 tls level 32                      tls       7227    ${False}    ${32}
+tls level 64                      tls       7227    ${False}    ${64}
 quic level 2                      quic      7227    ${False}    ${2}
 quic level 4                      quic      7227    ${False}    ${4}
 quic level 8                      quic      7227    ${False}    ${8}
 quic level 16                     quic      7227    ${False}    ${16}
 quic level 32                     quic      7227    ${False}    ${32}
+quic level 64                     quic      7227    ${False}    ${64}
 quic-reliable level 2             quic      7227    ${True}     ${2}
 quic-reliable level 4             quic      7227    ${True}     ${4}
 quic-reliable level 8             quic      7227    ${True}     ${8}
 quic-reliable level 16            quic      7227    ${True}     ${16}
 quic-reliable level 32            quic      7227    ${True}     ${32}
+quic-reliable level 64            quic      7227    ${True}     ${64}
 
 *** Keywords ***
 Benchmark Scaled
