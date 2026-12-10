@@ -295,12 +295,12 @@ static bool parseArguments(int argc, char **argv, char *host, char *port_text)
             if (!PinStore_ParseFingerprint(argv[++i], hub_fingerprint)) {
                 return false;
             }
-        } else if (strcmp(argv[i], "--log-level") == 0 && i + 1 < argc) {
+        } else if (CliMeta_IsLogLevelOption(argc, argv, i)) {
             i++;
         } else if (strcmp(argv[i], "--pace-rate") == 0 && i + 1 < argc) {
             pace_rate_override = (uint32_t)strtoul(argv[++i], NULL, 10);
         } else {
-            if (registration.interface_count >= REGISTER_INTERFACES_MAX) {
+            if (CliMeta_IsFlag(argv[i]) || registration.interface_count >= REGISTER_INTERFACES_MAX) {
                 return false;
             }
             snprintf(

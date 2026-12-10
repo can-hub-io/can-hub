@@ -217,6 +217,14 @@ add_unit_test(test_bounded_string
         ${ROOT_SRC_DIR}/shared/bounded_string.c
 )
 
+add_unit_test(test_cli_meta
+    SOURCES
+        platform/test_cli_meta.cpp
+        ${ROOT_SRC_DIR}/platform/linux/shared/cli_meta.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/log.c
+        ${ROOT_SRC_DIR}/version.c
+)
+
 add_unit_test(test_epoll_registry
     SOURCES
         platform/test_epoll_registry.cpp
