@@ -46,9 +46,7 @@ bool TlsEd25519_AttachSigner(TlsEd25519Signer *self, ptls_context_t *context, co
 {
     ptls_iovec_t objects[PRIVATE_KEY_OBJECTS_MAX];
     size_t count = 0;
-    uint8_t seed[TLS_ED25519_SEED_SIZE];
-    uint8_t public_key[TLS_IDENTITY_PUBLIC_KEY_SIZE];
-    bool loaded;
+    bool attached;
 
     memset(self, 0, sizeof(*self));
 
@@ -59,10 +57,26 @@ bool TlsEd25519_AttachSigner(TlsEd25519Signer *self, ptls_context_t *context, co
         return false;
     }
 
-    loaded = seedOfPrivateKeyDer(objects[0].base, objects[0].len, seed);
+    attached = TlsEd25519_AttachSignerFromDer(self, context, objects[0].base, objects[0].len);
     ptls_clear_memory(objects[0].base, objects[0].len);
     free(objects[0].base);
-    if (!loaded) {
+
+    return attached;
+}
+
+bool TlsEd25519_AttachSignerFromDer(
+    TlsEd25519Signer *self,
+    ptls_context_t *context,
+    const uint8_t *key_der,
+    size_t size
+)
+{
+    uint8_t seed[TLS_ED25519_SEED_SIZE];
+    uint8_t public_key[TLS_IDENTITY_PUBLIC_KEY_SIZE];
+
+    memset(self, 0, sizeof(*self));
+
+    if (!seedOfPrivateKeyDer(key_der, size, seed)) {
         ptls_clear_memory(seed, sizeof(seed));
         return false;
     }

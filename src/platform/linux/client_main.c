@@ -490,6 +490,7 @@ static bool initTlsTransport(const char *host, const char *port_text, const Tran
 
     security_config.certificate_path = identity_certificate_path;
     security_config.key_path = identity_key_path;
+    security_config.identity_der = NULL;
     security_config.pin_store_path = known_hubs_path;
     security_config.pin_key = pin_key;
     security_config.pin_policy = kPIN_POLICY_ANY_HUB;
@@ -508,6 +509,7 @@ static bool initQuicTransport(const char *host, const char *port_text, const Tra
 
     security_config.certificate_path = identity_certificate_path;
     security_config.key_path = identity_key_path;
+    security_config.identity_der = NULL;
     security_config.pin_store_path = known_hubs_path;
     security_config.pin_key = pin_key;
     security_config.pin_policy = kPIN_POLICY_ANY_HUB;

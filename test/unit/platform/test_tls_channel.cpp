@@ -12,6 +12,7 @@ extern "C" {
 #include "platform/linux/shared/pin_store.h"
 #include "platform/linux/shared/tls_aead.h"
 #include "platform/linux/shared/tls_identity.h"
+#include "platform/linux/shared/tls_identity_backend.h"
 }
 
 #define STATE_DIRECTORY "/tmp/can_hub_test_tls"
@@ -33,12 +34,17 @@ static char client_key[TLS_IDENTITY_PATH_MAX];
 static char hub_fingerprint[TLS_IDENTITY_FINGERPRINT_HEX_SIZE];
 static uint8_t pin_policy;
 static const char *expected_fingerprint;
+static const TlsIdentityDer *client_identity_der;
+static uint8_t der_certificate[TLS_IDENTITY_BACKEND_DER_MAX];
+static uint8_t der_key[TLS_IDENTITY_BACKEND_DER_MAX];
+static TlsIdentityDer generated_identity;
 
 static bool startChannelPair(void);
 static bool pumpUntilEstablished(bool *client_failed);
 static bool shuttle(TlsChannel *from, TlsChannel *to, const MessageSink *sink);
 static void closeChannelPair(void);
 static void captureMessage(void *context, const uint8_t *message, size_t size);
+static bool generateDerIdentity(void);
 
 static uint8_t captured_message[256];
 static size_t captured_size;
@@ -54,6 +60,7 @@ describe("tls_channel", []() {
         std::remove(PIN_STORE_PATH);
         pin_policy = kPIN_POLICY_ANY_HUB;
         expected_fingerprint = NULL;
+        client_identity_der = NULL;
     });
 
     afterEach([]() {
@@ -255,6 +262,56 @@ describe("tls_channel", []() {
         expect(client_failed).toBe(true);
         expect(TlsChannel_IsEstablished(&client_channel)).toBe(false);
     });
+
+    it("completes a handshake with a client identity loaded from DER", []() {
+        bool client_failed = false;
+        bool generated;
+        bool started;
+        bool established;
+
+        generated = generateDerIdentity();
+        client_identity_der = &generated_identity;
+
+        started = startChannelPair();
+        established = pumpUntilEstablished(&client_failed);
+
+        expect(generated).toBe(true);
+        expect(started).toBe(true);
+        expect(established).toBe(true);
+    });
+
+    it("presents the fingerprint of the DER certificate it was given", []() {
+        char handshake_fingerprint[TLS_IDENTITY_FINGERPRINT_HEX_SIZE] = "";
+        char der_fingerprint[TLS_IDENTITY_FINGERPRINT_HEX_SIZE] = "";
+        bool client_failed = false;
+        bool generated;
+
+        generated = generateDerIdentity();
+        client_identity_der = &generated_identity;
+        startChannelPair();
+        pumpUntilEstablished(&client_failed);
+        TlsChannel_PeerFingerprint(&server_channel, handshake_fingerprint);
+
+        TlsIdentity_FingerprintOfDer(der_certificate, generated_identity.certificate_size, der_fingerprint);
+
+        expect(generated).toBe(true);
+        expect((const char *)der_fingerprint).toBe((const char *)handshake_fingerprint);
+    });
+
+    it("refuses a DER key that is not a PKCS#8 ED25519 key", []() {
+        bool generated;
+        bool started;
+
+        generated = generateDerIdentity();
+        generated_identity.key = der_certificate;
+        generated_identity.key_size = generated_identity.certificate_size;
+        client_identity_der = &generated_identity;
+
+        started = startChannelPair();
+
+        expect(generated).toBe(true);
+        expect(started).toBe(false);
+    });
 });
 
 /* ---------- private ---------- */
@@ -268,6 +325,7 @@ static bool startChannelPair(void)
     memset(&config, 0, sizeof(config));
     config.certificate_path = client_certificate;
     config.key_path = client_key;
+    config.identity_der = client_identity_der;
     config.pin_store_path = PIN_STORE_PATH;
     config.pin_key = PIN_KEY;
     config.pin_policy = pin_policy;
@@ -357,4 +415,18 @@ static void captureMessage(void *context, const uint8_t *message, size_t size)
     (void)context;
     memcpy(captured_message, message, size);
     captured_size = size;
+}
+
+static bool generateDerIdentity(void)
+{
+    memset(&generated_identity, 0, sizeof(generated_identity));
+    if (!TlsIdentityBackend_GenerateDer("client", der_certificate, sizeof(der_certificate),
+                                        &generated_identity.certificate_size,
+                                        der_key, sizeof(der_key), &generated_identity.key_size)) {
+        return false;
+    }
+    generated_identity.certificate = der_certificate;
+    generated_identity.key = der_key;
+
+    return true;
 }

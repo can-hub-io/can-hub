@@ -82,6 +82,32 @@ bool TlsDefaults_LoadIdentity(TlsProfile *self, const char *certificate_path, co
     return true;
 }
 
+bool TlsDefaults_LoadIdentityFromDer(TlsProfile *self, const TlsIdentityDer *identity)
+{
+    uint8_t *certificate;
+
+    if (identity->certificate_size == 0) {
+        return false;
+    }
+
+    self->context.certificates.list = (ptls_iovec_t *)malloc(sizeof(ptls_iovec_t));
+    certificate = (uint8_t *)malloc(identity->certificate_size);
+    if (self->context.certificates.list == NULL || certificate == NULL) {
+        free(certificate);
+        return false;
+    }
+    memcpy(certificate, identity->certificate, identity->certificate_size);
+    self->context.certificates.list[0] = ptls_iovec_init(certificate, identity->certificate_size);
+    self->context.certificates.count = 1;
+
+    if (!TlsEd25519_AttachSignerFromDer(&self->signer, &self->context, identity->key, identity->key_size)) {
+        return false;
+    }
+    self->has_signer = true;
+
+    return true;
+}
+
 void TlsDefaults_FreeProfile(TlsProfile *self)
 {
     size_t i;

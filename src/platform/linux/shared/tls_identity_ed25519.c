@@ -30,7 +30,7 @@
 #define CERTIFICATE_LIFETIME_SECONDS (10L * 365 * 24 * 3600)
 #define CERTIFICATE_BACKDATE_SECONDS 3600
 #define UTC_TIME_SIZE 13
-#define DER_BUFFER_SIZE 1024
+#define DER_BUFFER_SIZE TLS_IDENTITY_BACKEND_DER_MAX
 #define PEM_LINE_LENGTH 64
 #define BASE64_TERMINATOR_SIZE 1
 
@@ -90,38 +90,60 @@ bool TlsIdentityBackend_Generate(
     size_t *key_pem_length
 )
 {
+    uint8_t certificate[DER_BUFFER_SIZE];
+    uint8_t key[DER_BUFFER_SIZE];
+    size_t certificate_length = 0;
+    size_t key_length = 0;
+    bool written;
+
+    if (!TlsIdentityBackend_GenerateDer(common_name, certificate, sizeof(certificate), &certificate_length,
+                                        key, sizeof(key), &key_length)) {
+        return false;
+    }
+
+    written = writePem("CERTIFICATE", certificate, certificate_length,
+                       certificate_pem, certificate_pem_size, certificate_pem_length);
+    if (written) {
+        written = writePem("PRIVATE KEY", key, key_length, key_pem, key_pem_size, key_pem_length);
+    }
+    ptls_clear_memory(key, sizeof(key));
+
+    return written;
+}
+
+bool TlsIdentityBackend_GenerateDer(
+    const char *common_name,
+    uint8_t *certificate_der,
+    size_t certificate_der_size,
+    size_t *certificate_der_length,
+    uint8_t *key_der,
+    size_t key_der_size,
+    size_t *key_der_length
+)
+{
     uint8_t seed[TLS_ED25519_SEED_SIZE];
     uint8_t secret_key[TLS_ED25519_SECRET_KEY_SIZE];
     uint8_t public_key[TLS_IDENTITY_PUBLIC_KEY_SIZE];
     uint8_t signature[TLS_ED25519_SIGNATURE_SIZE];
     uint8_t tbs[DER_BUFFER_SIZE];
-    uint8_t certificate[DER_BUFFER_SIZE];
-    uint8_t key[DER_BUFFER_SIZE];
     size_t tbs_length = 0;
-    size_t certificate_length = 0;
-    size_t key_length = 0;
+    bool encoded;
 
     ptls_minicrypto_random_bytes(seed, sizeof(seed));
     crypto_ed25519_key_pair(secret_key, public_key, seed);
 
-    if (!encodeTbsCertificate(tbs, sizeof(tbs), &tbs_length, common_name, public_key)) {
-        return false;
+    encoded = encodeTbsCertificate(tbs, sizeof(tbs), &tbs_length, common_name, public_key);
+    if (encoded) {
+        crypto_ed25519_sign(signature, secret_key, tbs, tbs_length);
+        encoded = encodeCertificate(certificate_der, certificate_der_size, certificate_der_length,
+                                    tbs, tbs_length, signature);
     }
-    crypto_ed25519_sign(signature, secret_key, tbs, tbs_length);
+    if (encoded) {
+        encoded = encodePrivateKey(key_der, key_der_size, key_der_length, secret_key);
+    }
+    ptls_clear_memory(secret_key, sizeof(secret_key));
 
-    if (!encodeCertificate(certificate, sizeof(certificate), &certificate_length, tbs, tbs_length, signature)) {
-        return false;
-    }
-    if (!encodePrivateKey(key, sizeof(key), &key_length, secret_key)) {
-        return false;
-    }
-
-    if (!writePem("CERTIFICATE", certificate, certificate_length,
-                  certificate_pem, certificate_pem_size, certificate_pem_length)) {
-        return false;
-    }
-
-    return writePem("PRIVATE KEY", key, key_length, key_pem, key_pem_size, key_pem_length);
+    return encoded;
 }
 
 /* ---------- private ---------- */
