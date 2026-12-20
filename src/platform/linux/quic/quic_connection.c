@@ -694,7 +694,7 @@ static ngtcp2_ssize writeDatagram(
     ngtcp2_path_storage path_storage;
     ngtcp2_pkt_info packet_info;
     ngtcp2_ssize bytes_written;
-    int32_t accepted_flag = 0;
+    int accepted_flag = 0;
 
     ngtcp2_path_storage_zero(&path_storage);
     bytes_written = ngtcp2_conn_writev_datagram(

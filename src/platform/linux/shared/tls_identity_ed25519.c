@@ -1,5 +1,6 @@
 #include "platform/linux/shared/tls_identity_backend.h"
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
@@ -402,7 +403,7 @@ static void formatUtcTime(char *text, int64_t offset_seconds)
     snprintf(
         text,
         UTC_TIME_SIZE + 1,
-        "%02u%02u%02u%02u%02u%02uZ",
+        "%02" PRIu32 "%02" PRIu32 "%02" PRIu32 "%02" PRIu32 "%02" PRIu32 "%02" PRIu32 "Z",
         (uint32_t)(parts.tm_year + 1900) % 100u,
         (uint32_t)(parts.tm_mon + 1) % 100u,
         (uint32_t)parts.tm_mday % 100u,

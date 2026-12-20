@@ -31,7 +31,7 @@ Mandatory conventions for all C code. They apply to `src/` and `test/`.
 - Use **fixed widths** from `<stdint.h>`: `uint8_t`, `int8_t`, `uint16_t`, `uint32_t`, `int32_t`…
 - Booleans: `bool` from `<stdbool.h>`.
 - `char` only for text/ASCII, never as a numeric integer.
-- **OS boundary exception**: `size_t`/`ssize_t` (sizes from the standard library and syscalls) are allowed where the system API imposes them. File descriptors and other OS `int` values are stored and passed as `int32_t` in our code; bare `int` never appears in our declarations (`int main` excepted). Convert to fixed-width types as soon as the value enters our domain.
+- **OS boundary exception**: `size_t`/`ssize_t` (sizes from the standard library and syscalls) are allowed where the system API imposes them. File descriptors and other OS `int` values are stored and passed as `int32_t` in our code; bare `int` never appears in our declarations, with two exceptions: `int main`, and a type a library imposes through a pointer (a callback we hand it whose signature returns or takes `int`, an `int *` out-parameter it writes through). `int32_t` is `long` on some targets (newlib), so there it would be an incompatible pointer. Convert to fixed-width types as soon as the value enters our domain.
 
 ## 4. No magic numbers
 

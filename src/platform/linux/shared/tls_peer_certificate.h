@@ -29,7 +29,7 @@ typedef TlsPeerCertificate *(*TlsPeerResolver)(ptls_t *tls);
 void TlsPeerCertificate_Reset(TlsPeerCertificate *self);
 bool TlsPeerCertificate_Accept(TlsPeerCertificate *self, ptls_iovec_t *certificates, size_t count);
 TlsPeerCertificate *TlsPeerCertificate_FromDataPointer(ptls_t *tls);
-int32_t TlsPeerCertificate_VerifySignature(
+int TlsPeerCertificate_VerifySignature(
     void *verify_context,
     uint16_t algorithm,
     ptls_iovec_t data,
