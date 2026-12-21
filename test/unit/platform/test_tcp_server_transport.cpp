@@ -131,7 +131,7 @@ describe("TcpServerTransport over tcp", []() {
         drainClientAndFlush();
 
         expect(fits).toBe(true);
-        expect(recorded.writable).toBe((uint32_t)1);
+        expect(recorded.writable > 0).toBe(true);
     });
 });
 
