@@ -34,7 +34,7 @@ TlsPeerCertificate *TlsPeerCertificate_FromDataPointer(ptls_t *tls)
     return *ptls_get_data_ptr(tls);
 }
 
-int32_t TlsPeerCertificate_VerifySignature(
+int TlsPeerCertificate_VerifySignature(
     void *verify_context,
     uint16_t algorithm,
     ptls_iovec_t data,
