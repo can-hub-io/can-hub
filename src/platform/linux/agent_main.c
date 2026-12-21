@@ -352,6 +352,7 @@ static bool initTransport(const char *host, const char *port_text, const Transpo
     if (transport_scheme == kCONNECT_SCHEME_QUIC) {
         quic_security_config.certificate_path = identity_certificate_path;
         quic_security_config.key_path = identity_key_path;
+        quic_security_config.identity_der = NULL;
         quic_security_config.pin_store_path = known_hubs_path;
         quic_security_config.pin_key = pin_key;
         quic_security_config.pin_policy = kPIN_POLICY_ONE_HUB;
@@ -361,6 +362,7 @@ static bool initTransport(const char *host, const char *port_text, const Transpo
     if (transport_scheme == kCONNECT_SCHEME_TLS) {
         tls_security_config.certificate_path = identity_certificate_path;
         tls_security_config.key_path = identity_key_path;
+        tls_security_config.identity_der = NULL;
         tls_security_config.pin_store_path = known_hubs_path;
         tls_security_config.pin_key = pin_key;
         tls_security_config.pin_policy = kPIN_POLICY_ONE_HUB;

@@ -18,6 +18,7 @@
 typedef struct {
     const char *certificate_path;
     const char *key_path;
+    const TlsIdentityDer *identity_der;
     const char *pin_store_path;
     const char *pin_key;
     uint8_t pin_policy;

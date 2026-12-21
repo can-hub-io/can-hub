@@ -62,6 +62,9 @@ void TlsClientSecurity_CommitPin(TlsClientSecurity *self)
 
 static bool loadClientIdentity(TlsClientSecurity *self, const TlsClientSecurityConfig *config)
 {
+    if (config != NULL && config->identity_der != NULL) {
+        return TlsDefaults_LoadIdentityFromDer(&self->profile, config->identity_der);
+    }
     if (config == NULL || config->certificate_path == NULL || config->key_path == NULL) {
         return true;
     }

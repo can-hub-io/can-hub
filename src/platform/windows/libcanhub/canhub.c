@@ -519,6 +519,7 @@ static bool initTransport(CanHubSession *self, const char *host, const char *por
     if (self->scheme == kCONNECT_SCHEME_QUIC) {
         quic_config.certificate_path = self->identity_certificate_path;
         quic_config.key_path = self->identity_key_path;
+        quic_config.identity_der = NULL;
         quic_config.pin_store_path = self->known_hubs_path;
         quic_config.pin_key = self->pin_key;
         quic_config.pin_policy = kPIN_POLICY_ANY_HUB;
@@ -533,6 +534,7 @@ static bool initTransport(CanHubSession *self, const char *host, const char *por
     if (self->scheme == kCONNECT_SCHEME_TLS) {
         tls_config.certificate_path = self->identity_certificate_path;
         tls_config.key_path = self->identity_key_path;
+        tls_config.identity_der = NULL;
         tls_config.pin_store_path = self->known_hubs_path;
         tls_config.pin_key = self->pin_key;
         tls_config.pin_policy = kPIN_POLICY_ANY_HUB;

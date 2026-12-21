@@ -79,6 +79,9 @@ void QuicClientSecurity_CommitPin(QuicClientSecurity *self)
 
 static bool loadClientIdentity(QuicClientSecurity *self, const QuicClientSecurityConfig *config)
 {
+    if (config != NULL && config->identity_der != NULL) {
+        return TlsDefaults_LoadIdentityFromDer(&self->profile, config->identity_der);
+    }
     if (config == NULL || config->certificate_path == NULL || config->key_path == NULL) {
         return true;
     }
