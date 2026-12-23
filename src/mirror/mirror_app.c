@@ -139,7 +139,7 @@ static void transportOnDisconnected(void *context, uint64_t now_us)
 
     self->can_write = false;
     self->state = kMIRROR_DISCONNECTED;
-    self->pending_reconnect_delay_ms = ReconnectBackoff_NextDelayMs(&self->backoff);
+    self->pending_reconnect_delay_ms = ReconnectBackoff_NextDelayMs(&self->backoff, now_us);
     self->next_attempt_at_us = now_us + (uint64_t)self->pending_reconnect_delay_ms * MICROSECONDS_PER_MILLISECOND;
 }
 

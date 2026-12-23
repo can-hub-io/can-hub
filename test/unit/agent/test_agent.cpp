@@ -57,14 +57,17 @@ describe("agent", []() {
         });
 
         it("doubles the backoff on repeated connect failures", []() {
+            uint32_t third_delay_ms;
+
             transport.connect_result = false;
 
             Agent_Tick(&agent, 0);
             Agent_Tick(&agent, 1000000);
-            Agent_Tick(&agent, 1000000 + 1999999);
             Agent_Tick(&agent, 1000000 + 2000000);
+            third_delay_ms = Agent_PendingReconnectDelayMs(&agent);
 
             expect(transport.connect_calls).toBe(3);
+            expect(third_delay_ms >= 2000 && third_delay_ms <= 4000).toBe(true);
             expect(Agent_State(&agent)).toBe(kAGENT_STATE_DISCONNECTED);
         });
     });
@@ -244,11 +247,17 @@ describe("agent", []() {
         });
 
         it("reconnects only after the backoff delay", []() {
+            uint64_t retry_at_us;
+            int32_t connects_before_retry;
+
             Agent_OnDisconnected(&agent, 5000000);
+            retry_at_us = 5000000 + (uint64_t)Agent_PendingReconnectDelayMs(&agent) * 1000;
 
-            Agent_Tick(&agent, 5000000 + 999999);
-            Agent_Tick(&agent, 5000000 + 1000000);
+            Agent_Tick(&agent, retry_at_us - 1);
+            connects_before_retry = transport.connect_calls;
+            Agent_Tick(&agent, retry_at_us);
 
+            expect(connects_before_retry).toBe(1);
             expect(transport.connect_calls).toBe(2);
             expect(Agent_State(&agent)).toBe(kAGENT_STATE_CONNECTING);
         });
