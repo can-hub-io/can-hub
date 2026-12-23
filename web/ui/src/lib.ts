@@ -2,6 +2,11 @@
 
 import { type Interface } from './api'
 
+export const MODE_LABELS: Record<Interface['mode'], string> = { unknown: '', classic: 'classic', fd: 'CAN FD' }
+
+// How much of the past the dashboard charts show.
+export const TELEMETRY_WINDOW_MS = 60_000
+
 export const PASSWORD_MIN = 8
 
 export const selectClass =
@@ -42,6 +47,14 @@ export function formatUptime(seconds: number): string {
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m${seconds % 60}s`
   if (seconds < 86400) return `${Math.floor(seconds / 3600)}h${Math.floor((seconds % 3600) / 60)}m`
   return `${Math.floor(seconds / 86400)}d${Math.floor((seconds % 86400) / 3600)}h`
+}
+
+export function formatAge(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000))
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m`
+  return `${Math.floor(minutes / 60)}h`
 }
 
 export function formatBytes(bytes: number): string {

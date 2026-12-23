@@ -73,10 +73,14 @@ socket, derives rates from successive samples, and fans them out to all
 subscribed browsers over one WebSocket pipeline — one poller regardless of
 how many dashboards are open, and none while no dashboard is. A browser tab in
 the background closes its socket and stops polling the API until it is shown
-again. The dashboard's Transactions section comes from
-the same poller: transactions running now, steps per second, the share of
+again. The dashboard charts the last 60 seconds from the frames that browser
+received, so a chart starts empty and shows a gap where nothing arrived. Its
+Transactions section comes from the same poller: transactions running now, steps per second, the share of
 finished transactions that ended done and the frames dropped by a lease, plus
 the table of transactions in flight.
+
+The header of every tab says whether the hub answers. When it does not, the last
+data stays on screen with its age and the live rates go blank.
 
 ## Behind TLS
 

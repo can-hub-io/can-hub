@@ -1,29 +1,5 @@
-import { useEffect, useState } from 'react'
-
-const TICK_MS = 1000
-
-function formatAge(ms: number): string {
-  const seconds = Math.max(0, Math.round(ms / 1000))
-  if (seconds < 60) return `${seconds}s`
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m`
-  return `${Math.floor(minutes / 60)}h`
-}
-
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) return
-    const tick = () => setNow(Date.now())
-    const first = setTimeout(tick, 0)
-    const timer = setInterval(tick, TICK_MS)
-    return () => {
-      clearTimeout(first)
-      clearInterval(timer)
-    }
-  }, [active])
-  return now
-}
+import { useNow } from '../../hooks'
+import { formatAge } from '../../lib'
 
 // A failed poll: before any data arrived it is the error; after, the last good
 // data stays on screen and this says how old it is.
