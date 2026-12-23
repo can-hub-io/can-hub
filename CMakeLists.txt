@@ -201,6 +201,7 @@ set(AGENT_SOURCES
     src/platform/linux/shared/tls_aes_armv8.c
     src/platform/linux/shared/message_framer.c
     src/platform/linux/shared/tcp_keepalive.c
+    src/platform/linux/socketcan/capture_time.c
     src/platform/linux/socketcan/socketcan_adapter.c
     src/platform/linux/socketcan/can_netlink.c
     src/platform/linux/tcp/tcp_channel.c
@@ -294,6 +295,7 @@ set(CLIENT_SOURCES
 set(CLIENT_ATTACH_SOURCES
     src/mirror/mirror_app.c
     src/shared/reconnect_backoff.c
+    src/platform/linux/socketcan/capture_time.c
     src/platform/linux/socketcan/socketcan_adapter.c
     src/platform/linux/socketcan/can_netlink.c
 )

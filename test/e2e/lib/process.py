@@ -62,6 +62,9 @@ class Process:
     def pause(self) -> None:
         self._popen.send_signal(signal.SIGSTOP)
 
+    def resume(self) -> None:
+        self._popen.send_signal(signal.SIGCONT)
+
     def stop(self, sig: int = signal.SIGTERM, timeout: float = 3.0) -> int:
         if self._popen.poll() is None:
             self._popen.send_signal(signal.SIGCONT)

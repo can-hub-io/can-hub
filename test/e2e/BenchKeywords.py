@@ -261,6 +261,14 @@ class BenchKeywords:
     def pause_can_client(self, client):
         client.pause()
 
+    @keyword("Pause CAN Agent ${agent}")
+    def pause_can_agent(self, agent):
+        agent.process.pause()
+
+    @keyword("Resume CAN Agent ${agent}")
+    def resume_can_agent(self, agent):
+        agent.process.resume()
+
     @keyword("Stop CAN Agent ${agent}")
     def stop_can_agent(self, agent):
         agent.stop()
@@ -855,6 +863,13 @@ class BenchKeywords:
     @keyword("Crash And Restart ${daemon}")
     def crash_and_restart(self, daemon):
         return daemon.restarted(signal.SIGKILL)
+
+    @keyword("Seconds Between ${first_id} And ${second_id} In ${client} Should Be At Least ${seconds}")
+    def seconds_between(self, first_id, second_id, client, seconds):
+        times = {frame.can_id: frame.timestamp for frame in client.dumped_frames()}
+        elapsed = times[second_id] - times[first_id]
+        if elapsed < float(seconds):
+            raise AssertionError(f"{first_id} and {second_id} are {elapsed:.6f}s apart, expected {seconds}s")
 
     @keyword("Frames Captured By ${process}")
     def frames_captured_by(self, process):

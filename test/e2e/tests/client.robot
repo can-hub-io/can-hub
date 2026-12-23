@@ -56,6 +56,20 @@ A Client Names A Hub Host That Does Not Resolve
     Should Not Be True    ${result.ok}
     Should Contain    ${result.stderr}    could not resolve hub.invalid
 
+Frames Keep The Time They Reached The Bus
+    ${client_cfg}=    Client Configuration    dump    truck42/vcan0    5A0:7F0    connect=${CONNECT}
+    ${client}=    Start CAN Client On ${LOCAL_SERVER} With ${client_cfg}
+    Wait Until Client ${client} Has Open Channel    ${HUB}
+
+    Pause CAN Agent ${AGENT}
+    Inject CAN Frame On ${LOCAL_SERVER}    vcan0    5A1#01
+    Sleep    0.5s    reason=the gap on the bus that the frames must show
+    Inject CAN Frame On ${LOCAL_SERVER}    vcan0    5A2#02
+    Resume CAN Agent ${AGENT}
+
+    Client ${client} Should Receive 5A2#02
+    Seconds Between 5A1 And 5A2 In ${client} Should Be At Least 0.5
+
 Dump Honours Subscribe Filters
     ${client_cfg}=    Client Configuration    dump    truck42/vcan0    1A0:7FF    connect=${CONNECT}
     ${client}=    Start CAN Client On ${LOCAL_SERVER} With ${client_cfg}
@@ -88,4 +102,5 @@ Start Bus Hub And Agent
     Set Suite Variable    ${HUB}    ${hub}
     ${agent_cfg}=    Agent Configuration    ${CONNECT}    truck42    vcan0
     ${agent}=    Start CAN Agent On ${LOCAL_SERVER} With ${agent_cfg}
+    Set Suite Variable    ${AGENT}    ${agent}
     Wait Until Agent ${agent} Registered On ${hub}

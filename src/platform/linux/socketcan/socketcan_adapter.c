@@ -1,7 +1,7 @@
 #include "platform/linux/socketcan/socketcan_adapter.h"
 
-#include "platform/linux/clock/clock.h"
 #include "platform/linux/socketcan/can_netlink.h"
+#include "platform/linux/socketcan/capture_time.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -114,12 +114,15 @@ bool SocketCanAdapter_ReadFrame(SocketCanAdapter *self, uint8_t interface_index,
 {
     struct canfd_frame fd_frame;
     struct iovec frame_vector = { &fd_frame, sizeof(fd_frame) };
+    _Alignas(struct cmsghdr) uint8_t control[CAPTURE_TIME_CONTROL_SIZE];
     struct msghdr message;
     ssize_t bytes_received;
 
     memset(&message, 0, sizeof(message));
     message.msg_iov = &frame_vector;
     message.msg_iovlen = 1;
+    message.msg_control = control;
+    message.msg_controllen = sizeof(control);
 
     bytes_received = recvmsg(self->can_fds[interface_index], &message, 0);
     if (bytes_received == (ssize_t)CAN_MTU) {
@@ -131,7 +134,7 @@ bool SocketCanAdapter_ReadFrame(SocketCanAdapter *self, uint8_t interface_index,
     }
 
     frame->route_flags = (message.msg_flags & MSG_CONFIRM) ? FRAME_ROUTE_FLAG_ECHO : 0;
-    frame->timestamp_us = Clock_RealtimeUs();
+    frame->timestamp_us = CaptureTime_ReceivedUs(&message);
 
     return true;
 }
@@ -239,6 +242,7 @@ static int32_t openCanSocket(const char *interface_name, bool receive_own_messag
     setsockopt(can_fd, SOL_SOCKET, SO_RCVBUF, &receive_buffer_bytes, sizeof(receive_buffer_bytes));
     setsockopt(can_fd, SOL_CAN_RAW, CAN_RAW_FD_FRAMES, &fd_frames_enabled, sizeof(fd_frames_enabled));
     setsockopt(can_fd, SOL_CAN_RAW, CAN_RAW_RECV_OWN_MSGS, &receive_own_messages_enabled, sizeof(receive_own_messages_enabled));
+    CaptureTime_Enable(can_fd);
 
     memset(&address, 0, sizeof(address));
     address.can_family = AF_CAN;
