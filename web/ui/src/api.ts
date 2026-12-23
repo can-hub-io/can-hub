@@ -197,8 +197,14 @@ export interface TelemetryFrame {
   transactionsInFlight: TransactionRow[]
 }
 
+// The error of a poll that never reached can-hub-web, as opposed to one the
+// daemon answered because the hub does not.
+export const PANEL_UNREACHABLE = 'can-hub-web is not responding'
+
 async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(path)
+  const response = await fetch(path).catch(() => {
+    throw new Error(PANEL_UNREACHABLE)
+  })
   if (!response.ok) {
     noteStatus(response.status)
     const detail = await response.json().catch(() => null)

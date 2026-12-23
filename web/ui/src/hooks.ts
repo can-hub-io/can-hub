@@ -112,26 +112,36 @@ export function useAction(refresh: () => void) {
   return { error, run, setError, pending }
 }
 
-// Subscribe to the telemetry WebSocket while the tab is visible, reconnecting
-// if it drops. Returns the latest frame and whether the socket is currently
-// connected.
-export function useTelemetry() {
-  const [frame, setFrame] = useState<TelemetryFrame | null>(null)
-  const [connected, setConnected] = useState(false)
-
-  useEffect(() => whileVisible(() => openTelemetry(setFrame, setConnected)), [])
-
-  return { frame, connected }
+export interface TelemetrySample {
+  at: number
+  frame: TelemetryFrame
 }
 
-function openTelemetry(onFrame: (frame: TelemetryFrame) => void, onConnected: (connected: boolean) => void): () => void {
+// Subscribe to the telemetry WebSocket while `active` and the browser tab is
+// visible, reconnecting if it drops. Returns the samples of the last
+// `windowMs`, oldest first; they outlive a pause, so a chart keeps its past.
+export function useTelemetry(windowMs: number, active: boolean): TelemetrySample[] {
+  const [samples, setSamples] = useState<TelemetrySample[]>([])
+
+  useEffect(() => {
+    if (!active) return
+    const keep = (frame: TelemetryFrame) => {
+      const at = Date.now()
+      setSamples((current) => [...current.filter((sample) => at - sample.at <= windowMs), { at, frame }])
+    }
+    return whileVisible(() => openTelemetry(keep))
+  }, [windowMs, active])
+
+  return samples
+}
+
+function openTelemetry(onFrame: (frame: TelemetryFrame) => void): () => void {
   let closed = false
   let socket: WebSocket | null = null
   let retry: ReturnType<typeof setTimeout> | undefined
 
   const connect = () => {
     socket = new WebSocket(telemetryUrl())
-    socket.onopen = () => !closed && onConnected(true)
     socket.onmessage = (event) => {
       try {
         onFrame(JSON.parse(event.data) as TelemetryFrame)
@@ -140,9 +150,7 @@ function openTelemetry(onFrame: (frame: TelemetryFrame) => void, onConnected: (c
       }
     }
     socket.onclose = () => {
-      if (closed) return
-      onConnected(false)
-      retry = setTimeout(connect, 2000)
+      if (!closed) retry = setTimeout(connect, 2000)
     }
     socket.onerror = () => socket?.close()
   }
@@ -153,4 +161,22 @@ function openTelemetry(onFrame: (frame: TelemetryFrame) => void, onConnected: (c
     clearTimeout(retry)
     socket?.close()
   }
+}
+
+const TICK_MS = 1000
+
+// The current time, refreshed every second while `active`.
+export function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return
+    const tick = () => setNow(Date.now())
+    const first = setTimeout(tick, 0)
+    const timer = setInterval(tick, TICK_MS)
+    return () => {
+      clearTimeout(first)
+      clearInterval(timer)
+    }
+  }, [active])
+  return now
 }
