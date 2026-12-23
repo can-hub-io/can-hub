@@ -37,6 +37,7 @@ use crate::admin_client::{AdminClient, AdminClientError};
 use crate::auth::store::{AuthStore, StoreError};
 use crate::auth::Permission;
 use crate::login_limiter::LoginLimiter;
+use crate::hub_socket::HubSessions;
 use crate::telemetry::TelemetryFrame;
 
 use error::ErrorBody;
@@ -44,12 +45,12 @@ use middleware::require_permission;
 
 pub use error::ApiError;
 
-/// Shared handler state: the hub admin socket, the telemetry broadcast every
+/// Shared handler state: the hub admin sessions, the telemetry broadcast every
 /// WebSocket subscriber reads from, the auth store (web.db), the login rate
 /// limiter, and whether to mark the session cookie Secure (behind TLS).
 #[derive(Clone)]
 pub struct AppState {
-    pub socket_path: Arc<str>,
+    pub hub: Arc<HubSessions>,
     pub telemetry: broadcast::Sender<Arc<TelemetryFrame>>,
     pub auth: Arc<Mutex<AuthStore>>,
     pub login_limiter: Arc<Mutex<LoginLimiter>>,
@@ -178,18 +179,14 @@ async fn api_not_found() -> Response {
     (StatusCode::NOT_FOUND, Json(ErrorBody { error: "no such API route".into() })).into_response()
 }
 
-/// Open a short-lived admin session and run `query` on a blocking task.
+/// Run `query` over a hub admin session on a blocking task.
 pub(crate) async fn with_admin<T, F>(state: &AppState, query: F) -> Result<T, ApiError>
 where
     F: FnOnce(&mut AdminClient<UnixStream>) -> Result<T, AdminClientError> + Send + 'static,
     T: Send + 'static,
 {
-    let socket_path = Arc::clone(&state.socket_path);
-    let outcome = tokio::task::spawn_blocking(move || {
-        let mut client = crate::hub_socket::connect(&socket_path)?;
-        query(&mut client)
-    })
-    .await;
+    let hub = Arc::clone(&state.hub);
+    let outcome = tokio::task::spawn_blocking(move || hub.run(query)).await;
 
     match outcome {
         Ok(Ok(value)) => Ok(value),
