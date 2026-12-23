@@ -21,6 +21,7 @@ static void portDisconnect(void *context);
 static bool portSendControl(void *context, const uint8_t *data, size_t size);
 static bool portSendFrame(void *context, uint8_t channel, const uint8_t *data, size_t size);
 static void portSetChannelMode(void *context, uint8_t channel, bool reliable);
+static bool flushBacklog(TcpClientTransport *self);
 static void initTransportBase(TcpClientTransport *self, const TransportEvents *events);
 static bool resolveHost(TcpClientTransport *self);
 static void connectResolvedHost(TcpClientTransport *self);
@@ -88,6 +89,19 @@ uint32_t TcpClientTransport_FdGeneration(const TcpClientTransport *self)
 bool TcpClientTransport_WantsWritable(const TcpClientTransport *self)
 {
     return self->connecting || TcpChannel_HasPendingTx(&self->channel);
+}
+
+void TcpClientTransport_Cork(TcpClientTransport *self)
+{
+    self->corked = true;
+}
+
+void TcpClientTransport_Uncork(TcpClientTransport *self)
+{
+    self->corked = false;
+    if (self->connected) {
+        flushBacklog(self);
+    }
 }
 
 void TcpClientTransport_OnReadable(TcpClientTransport *self)
@@ -174,12 +188,7 @@ static bool portSendControl(void *context, const uint8_t *data, size_t size)
     if (!TcpChannel_Queue(&self->channel, data, size)) {
         return false;
     }
-    if (!TcpChannel_Flush(&self->channel)) {
-        closeConnection(self, true);
-        return false;
-    }
-
-    return true;
+    return flushBacklog(self);
 }
 
 static bool portSendFrame(void *context, uint8_t channel, const uint8_t *data, size_t size)
@@ -194,8 +203,16 @@ static bool portSendFrame(void *context, uint8_t channel, const uint8_t *data, s
     if (TcpChannel_FreeTxSpace(&self->channel) < size) {
         return false;
     }
+    if (!self->corked) {
+        return portSendControl(context, data, size);
+    }
 
-    return portSendControl(context, data, size);
+    TcpChannel_Queue(&self->channel, data, size);
+    if (TcpChannel_FreeTxSpace(&self->channel) < TCP_CHANNEL_CORKED_SPACE_MIN) {
+        return flushBacklog(self);
+    }
+
+    return true;
 }
 
 static void portSetChannelMode(void *context, uint8_t channel, bool reliable)
@@ -206,6 +223,16 @@ static void portSetChannelMode(void *context, uint8_t channel, bool reliable)
 }
 
 /* ---------- private ---------- */
+
+static bool flushBacklog(TcpClientTransport *self)
+{
+    if (!TcpChannel_Flush(&self->channel)) {
+        closeConnection(self, true);
+        return false;
+    }
+
+    return true;
+}
 
 static void initTransportBase(TcpClientTransport *self, const TransportEvents *events)
 {
@@ -257,12 +284,14 @@ static int32_t connectFirstAddress(const struct addrinfo *addresses)
     const struct addrinfo *candidate;
     int32_t tcp_fd;
     int32_t connect_result;
+    int32_t nodelay = 1;
 
     for(candidate=addresses; candidate!=NULL; candidate=candidate->ai_next) {
         tcp_fd = socket(candidate->ai_family, candidate->ai_socktype | SOCK_NONBLOCK, 0);
         if (tcp_fd < 0) {
             continue;
         }
+        setsockopt(tcp_fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
         TcpKeepalive_Enable(tcp_fd);
         connect_result = connect(tcp_fd, candidate->ai_addr, candidate->ai_addrlen);
         if (connect_result == 0 || errno == EINPROGRESS) {

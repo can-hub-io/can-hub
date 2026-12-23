@@ -21,10 +21,14 @@
  * plus every bound SlotFd, watching EPOLLOUT for slots with pending TX.
  * Slots fill from the lowest, so only those below SlotsTouched have ever
  * held a peer and need polling.
+ *
+ * While corked, frames wait in their peer's backlog and Uncork sends each peer
+ * its frames together. Control messages never wait.
  */
 typedef struct {
     TcpChannel channel;
     uint32_t peer_id;
+    bool staged;
 } TcpServerPeer;
 
 typedef struct {
@@ -34,6 +38,9 @@ typedef struct {
     uint32_t next_peer_id;
     bool local;
     uint16_t slots_touched;
+    bool corked;
+    uint16_t staged_slots[TCP_SERVER_PEERS_MAX];
+    uint16_t staged_count;
     SlotIndexBucket peer_id_buckets[TCP_SERVER_PEER_ID_BUCKETS];
     SlotIndex slot_by_peer_id;
     TcpServerPeer peers[TCP_SERVER_PEERS_MAX];
@@ -59,6 +66,8 @@ int32_t TcpServerTransport_SlotFd(const TcpServerTransport *self, uint16_t slot)
 bool TcpServerTransport_SlotWantsWritable(const TcpServerTransport *self, uint16_t slot);
 uint32_t TcpServerTransport_SlotPeerId(const TcpServerTransport *self, uint16_t slot);
 uint16_t TcpServerTransport_SlotsTouched(const TcpServerTransport *self);
+void TcpServerTransport_Cork(TcpServerTransport *self);
+void TcpServerTransport_Uncork(TcpServerTransport *self);
 void TcpServerTransport_OnAcceptReady(TcpServerTransport *self);
 void TcpServerTransport_OnSlotReadable(TcpServerTransport *self, uint16_t slot);
 void TcpServerTransport_OnSlotWritable(TcpServerTransport *self, uint16_t slot);

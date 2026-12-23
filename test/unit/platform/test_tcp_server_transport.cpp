@@ -37,6 +37,8 @@ static bool sent;
 static bool fits;
 static ssize_t client_received;
 static uint8_t received_type;
+static ssize_t received_while_corked;
+static ssize_t received_after_uncork;
 
 static void startTcp(void);
 static void startUnix(void);
@@ -51,6 +53,9 @@ static void reconnectAfterPortClose(void);
 static void sendControlToPeer(void);
 static void fillPeerBacklog(void);
 static void drainClientAndFlush(void);
+static void sendToPeer(uint8_t type);
+static void sendCorked(uint8_t type, uint32_t count);
+static ssize_t receiveNow(void);
 static void writeMessage(int32_t fd, uint8_t type);
 
 describe("TcpServerTransport over tcp", []() {
@@ -132,6 +137,44 @@ describe("TcpServerTransport over tcp", []() {
 
         expect(fits).toBe(true);
         expect(recorded.writable > 0).toBe(true);
+    });
+
+    it("holds the frames of a corked event and sends them together", []() {
+        acceptClients(1, connectTcp);
+
+        sendCorked(kMESSAGE_TYPE_FRAME, 3);
+
+        expect(received_while_corked).toBe((ssize_t)-1);
+        expect(received_after_uncork).toBe((ssize_t)(3 * MESSAGE_SIZE));
+    });
+
+    it("sends a control message at once while corked, with the frames before it", []() {
+        acceptClients(1, connectTcp);
+        TcpServerTransport_Cork(&transport);
+        sendToPeer(kMESSAGE_TYPE_FRAME);
+
+        sendCorked(kMESSAGE_TYPE_ERROR, 1);
+
+        expect(received_while_corked).toBe((ssize_t)(2 * MESSAGE_SIZE));
+    });
+
+    it("does not hold more than half the backlog", []() {
+        acceptClients(1, connectTcp);
+
+        sendCorked(kMESSAGE_TYPE_FRAME, TCP_CHANNEL_TX_BACKLOG_SIZE / MESSAGE_SIZE);
+
+        expect(received_while_corked > TCP_CHANNEL_TX_BACKLOG_SIZE / 2 - MESSAGE_SIZE).toBe(true);
+    });
+
+    it("skips a peer that left while its frames were held", []() {
+        acceptClients(1, connectTcp);
+        TcpServerTransport_Cork(&transport);
+        sendToPeer(kMESSAGE_TYPE_FRAME);
+
+        clientHangsUp();
+        TcpServerTransport_Uncork(&transport);
+
+        expect(recorded.disconnected).toBe((uint32_t)1);
     });
 });
 
@@ -306,6 +349,40 @@ static void drainClientAndFlush(void)
         TcpServerTransport_OnSlotWritable(&transport, FIRST_SLOT);
     }
     fits = port->frame_fits(port->context, first_peer_id, 0, MESSAGE_SIZE);
+}
+
+static void sendToPeer(uint8_t type)
+{
+    uint8_t message[MESSAGE_SIZE];
+    MessageHeader header = { type, 0, PAYLOAD_SIZE };
+
+    memset(message, 0, sizeof(message));
+    MessageHeader_Encode(&header, message, sizeof(message));
+    if (type == kMESSAGE_TYPE_FRAME) {
+        port->send_frame(port->context, first_peer_id, 0, message, sizeof(message));
+        return;
+    }
+    port->send_control(port->context, first_peer_id, message, sizeof(message));
+}
+
+static void sendCorked(uint8_t type, uint32_t count)
+{
+    uint32_t i;
+
+    TcpServerTransport_Cork(&transport);
+    for(i=0; i<count; i++) {
+        sendToPeer(type);
+    }
+    received_while_corked = receiveNow();
+    TcpServerTransport_Uncork(&transport);
+    received_after_uncork = receiveNow();
+}
+
+static ssize_t receiveNow(void)
+{
+    uint8_t received[RECEIVE_BUFFER_SIZE];
+
+    return recv(clients[0], received, sizeof(received), MSG_DONTWAIT);
 }
 
 static void writeMessage(int32_t fd, uint8_t type)

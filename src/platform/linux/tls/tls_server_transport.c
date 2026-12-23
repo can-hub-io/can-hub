@@ -35,6 +35,8 @@ static bool portFrameFits(void *context, uint32_t peer_id, uint8_t channel, size
 static bool portSetChannelMode(void *context, uint32_t peer_id, uint8_t channel, bool reliable);
 static bool portChannelReliable(void *context, uint32_t peer_id, uint8_t channel);
 static void portClosePeer(void *context, uint32_t peer_id);
+static bool flushPeer(TlsServerTransport *self, TlsServerPeer *peer);
+static void stagePeer(TlsServerTransport *self, TlsServerPeer *peer);
 static TlsServerPeer *findPeer(TlsServerTransport *self, uint32_t peer_id);
 static TlsServerPeer *findFreeSlot(TlsServerTransport *self);
 static void listPeer(TlsServerTransport *self, const TlsServerPeer *peer);
@@ -145,6 +147,27 @@ bool TlsServerTransport_SlotWantsWritable(const TlsServerTransport *self, uint16
     return TlsChannel_WantsWrite(&self->peers[slot].channel);
 }
 
+void TlsServerTransport_Cork(TlsServerTransport *self)
+{
+    self->corked = true;
+}
+
+void TlsServerTransport_Uncork(TlsServerTransport *self)
+{
+    TlsServerPeer *peer;
+    uint16_t i;
+
+    self->corked = false;
+    for(i=0; i<self->staged_count; i++) {
+        peer = &self->peers[self->staged_slots[i]];
+        peer->staged = false;
+        if (TlsChannel_IsBound(&peer->channel)) {
+            flushPeer(self, peer);
+        }
+    }
+    self->staged_count = 0;
+}
+
 void TlsServerTransport_OnAcceptReady(TlsServerTransport *self)
 {
     struct sockaddr_storage remote;
@@ -231,21 +254,32 @@ static bool portSendControl(void *context, uint32_t peer_id, const uint8_t *data
     if (!TlsChannel_Queue(&peer->channel, data, size)) {
         return false;
     }
-    if (!TlsChannel_Flush(&peer->channel) || !pumpCiphertextOut(self, peer)) {
-        closePeer(self, peer, true);
-        return false;
-    }
-
-    return true;
+    return flushPeer(self, peer);
 }
 
 static bool portSendFrame(void *context, uint32_t peer_id, uint8_t channel, const uint8_t *data, size_t size)
 {
+    TlsServerTransport *self = context;
+    TlsServerPeer *peer;
+
     if (!portFrameFits(context, peer_id, channel, size)) {
         return false;
     }
+    if (!self->corked) {
+        return portSendControl(context, peer_id, data, size);
+    }
 
-    return portSendControl(context, peer_id, data, size);
+    peer = findPeer(self, peer_id);
+    if (!peer->announced) {
+        return false;
+    }
+    TlsChannel_Queue(&peer->channel, data, size);
+    if (TlsChannel_FreeTxSpace(&peer->channel) < TLS_CHANNEL_CORKED_SPACE_MIN) {
+        return flushPeer(self, peer);
+    }
+    stagePeer(self, peer);
+
+    return true;
 }
 
 static bool portFrameFits(void *context, uint32_t peer_id, uint8_t channel, size_t size)
@@ -288,6 +322,27 @@ static void portClosePeer(void *context, uint32_t peer_id)
 }
 
 /* ---------- private ---------- */
+
+static bool flushPeer(TlsServerTransport *self, TlsServerPeer *peer)
+{
+    if (!pumpCiphertextOut(self, peer)) {
+        closePeer(self, peer, true);
+        return false;
+    }
+
+    return true;
+}
+
+static void stagePeer(TlsServerTransport *self, TlsServerPeer *peer)
+{
+    if (peer->staged) {
+        return;
+    }
+
+    peer->staged = true;
+    self->staged_slots[self->staged_count] = (uint16_t)(peer - self->peers);
+    self->staged_count++;
+}
 
 static TlsServerPeer *findPeer(TlsServerTransport *self, uint32_t peer_id)
 {

@@ -7,6 +7,7 @@
 #include "platform/linux/shared/message_framer.h"
 
 #define TCP_CHANNEL_TX_BACKLOG_SIZE 8192
+#define TCP_CHANNEL_CORKED_SPACE_MIN 4096
 #define TCP_CHANNEL_NO_SOCKET (-1)
 
 /*

@@ -33,6 +33,8 @@ static bool portSetChannelMode(void *context, uint32_t peer_id, uint8_t channel,
 static bool portChannelReliable(void *context, uint32_t peer_id, uint8_t channel);
 static void portClosePeer(void *context, uint32_t peer_id);
 static void initTransportBase(TcpServerTransport *self, uint32_t peer_id_base, const HubTransportEvents *events);
+static bool flushPeer(TcpServerTransport *self, TcpServerPeer *peer);
+static void stagePeer(TcpServerTransport *self, TcpServerPeer *peer);
 static TcpServerPeer *findPeer(TcpServerTransport *self, uint32_t peer_id);
 static TcpServerPeer *findFreeSlot(TcpServerTransport *self);
 static void listPeer(TcpServerTransport *self, const TcpServerPeer *peer);
@@ -143,6 +145,27 @@ uint16_t TcpServerTransport_SlotsTouched(const TcpServerTransport *self)
     return self->slots_touched;
 }
 
+void TcpServerTransport_Cork(TcpServerTransport *self)
+{
+    self->corked = true;
+}
+
+void TcpServerTransport_Uncork(TcpServerTransport *self)
+{
+    TcpServerPeer *peer;
+    uint16_t i;
+
+    self->corked = false;
+    for(i=0; i<self->staged_count; i++) {
+        peer = &self->peers[self->staged_slots[i]];
+        peer->staged = false;
+        if (TcpChannel_IsBound(&peer->channel)) {
+            flushPeer(self, peer);
+        }
+    }
+    self->staged_count = 0;
+}
+
 void TcpServerTransport_OnAcceptReady(TcpServerTransport *self)
 {
     TcpServerPeer *peer;
@@ -234,21 +257,29 @@ static bool portSendControl(void *context, uint32_t peer_id, const uint8_t *data
     if (!TcpChannel_Queue(&peer->channel, data, size)) {
         return false;
     }
-    if (!TcpChannel_Flush(&peer->channel)) {
-        closePeer(self, peer, true);
-        return false;
-    }
-
-    return true;
+    return flushPeer(self, peer);
 }
 
 static bool portSendFrame(void *context, uint32_t peer_id, uint8_t channel, const uint8_t *data, size_t size)
 {
+    TcpServerTransport *self = context;
+    TcpServerPeer *peer;
+
     if (!portFrameFits(context, peer_id, channel, size)) {
         return false;
     }
+    if (!self->corked) {
+        return portSendControl(context, peer_id, data, size);
+    }
 
-    return portSendControl(context, peer_id, data, size);
+    peer = findPeer(self, peer_id);
+    TcpChannel_Queue(&peer->channel, data, size);
+    if (TcpChannel_FreeTxSpace(&peer->channel) < TCP_CHANNEL_CORKED_SPACE_MIN) {
+        return flushPeer(self, peer);
+    }
+    stagePeer(self, peer);
+
+    return true;
 }
 
 static bool portFrameFits(void *context, uint32_t peer_id, uint8_t channel, size_t size)
@@ -310,6 +341,27 @@ static void initTransportBase(TcpServerTransport *self, uint32_t peer_id_base, c
     for(slot=0; slot<TCP_SERVER_PEERS_MAX; slot++) {
         TcpChannel_Unbind(&self->peers[slot].channel);
     }
+}
+
+static bool flushPeer(TcpServerTransport *self, TcpServerPeer *peer)
+{
+    if (!TcpChannel_Flush(&peer->channel)) {
+        closePeer(self, peer, true);
+        return false;
+    }
+
+    return true;
+}
+
+static void stagePeer(TcpServerTransport *self, TcpServerPeer *peer)
+{
+    if (peer->staged) {
+        return;
+    }
+
+    peer->staged = true;
+    self->staged_slots[self->staged_count] = (uint16_t)(peer - self->peers);
+    self->staged_count++;
 }
 
 static TcpServerPeer *findPeer(TcpServerTransport *self, uint32_t peer_id)

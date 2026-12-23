@@ -422,6 +422,7 @@ No Password Reaches The Audit Log
     Should Not Contain    ${targets}    ${PASSWORD}
 
 A Live View Shows The Frames Of Its Bus
+    Wait Until Agent ${AGENT} Registered On ${HUB}
     ${view}=    Open Live View Of truck42/vcan0 On ${WEB}
     Wait Until Keyword Succeeds    5s    0.1s    Live View Is Listed
 
@@ -433,6 +434,7 @@ A Live View Shows The Frames Of Its Bus
     [Teardown]    Close Live View ${view}
 
 A Live View Only Shows The Ids It Asks For
+    Wait Until Agent ${AGENT} Registered On ${HUB}
     ${view}=    Open Live View Of truck42/vcan0 On ${WEB}    filters=100:7ff
     Wait Until Keyword Succeeds    5s    0.1s    Live View Is Listed
 
@@ -457,6 +459,7 @@ Setup Web Bench
     Set Suite Variable    ${HUB}    ${hub}
     ${agent_cfg}=    Agent Configuration    ${CONNECT}    truck42    vcan0
     ${agent}=    Start CAN Agent On ${LOCAL_SERVER} With ${agent_cfg}
+    Set Suite Variable    ${AGENT}    ${agent}
     Wait Until Agent ${agent} Registered On ${hub}
     ${web}=    Start CAN HUB Web On ${LOCAL_SERVER} Against ${hub}
     Set Suite Variable    ${WEB}    ${web}

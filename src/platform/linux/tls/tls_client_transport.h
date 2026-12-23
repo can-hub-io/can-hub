@@ -36,6 +36,7 @@ typedef struct {
     int32_t fd;
     uint32_t fd_generation;
     bool connecting;
+    bool corked;
     bool announced;
 } TlsClientTransport;
 
@@ -51,5 +52,7 @@ const HostResolver *TlsClientTransport_Resolver(const TlsClientTransport *self);
 int32_t TlsClientTransport_Fd(const TlsClientTransport *self);
 uint32_t TlsClientTransport_FdGeneration(const TlsClientTransport *self);
 bool TlsClientTransport_WantsWritable(const TlsClientTransport *self);
+void TlsClientTransport_Cork(TlsClientTransport *self);
+void TlsClientTransport_Uncork(TlsClientTransport *self);
 void TlsClientTransport_OnReadable(TlsClientTransport *self);
 void TlsClientTransport_OnWritable(TlsClientTransport *self);

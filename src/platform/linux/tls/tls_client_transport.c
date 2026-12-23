@@ -23,6 +23,7 @@ static void portDisconnect(void *context);
 static bool portSendControl(void *context, const uint8_t *data, size_t size);
 static bool portSendFrame(void *context, uint8_t channel, const uint8_t *data, size_t size);
 static void portSetChannelMode(void *context, uint8_t channel, bool reliable);
+static bool flushBacklog(TlsClientTransport *self);
 static bool resolveHost(TlsClientTransport *self);
 static void connectResolvedHost(TlsClientTransport *self);
 static int32_t connectFirstAddress(const struct addrinfo *addresses);
@@ -95,6 +96,19 @@ bool TlsClientTransport_WantsWritable(const TlsClientTransport *self)
     }
 
     return self->connecting || TlsChannel_WantsWrite(&self->channel);
+}
+
+void TlsClientTransport_Cork(TlsClientTransport *self)
+{
+    self->corked = true;
+}
+
+void TlsClientTransport_Uncork(TlsClientTransport *self)
+{
+    self->corked = false;
+    if (self->announced) {
+        flushBacklog(self);
+    }
 }
 
 void TlsClientTransport_OnReadable(TlsClientTransport *self)
@@ -180,12 +194,7 @@ static bool portSendControl(void *context, const uint8_t *data, size_t size)
     if (!TlsChannel_Queue(&self->channel, data, size)) {
         return false;
     }
-    if (!TlsChannel_Flush(&self->channel) || !pumpCiphertextOut(self)) {
-        closeConnection(self, true);
-        return false;
-    }
-
-    return true;
+    return flushBacklog(self);
 }
 
 static bool portSendFrame(void *context, uint8_t channel, const uint8_t *data, size_t size)
@@ -200,8 +209,16 @@ static bool portSendFrame(void *context, uint8_t channel, const uint8_t *data, s
     if (TlsChannel_FreeTxSpace(&self->channel) < size) {
         return false;
     }
+    if (!self->corked) {
+        return portSendControl(context, data, size);
+    }
 
-    return portSendControl(context, data, size);
+    TlsChannel_Queue(&self->channel, data, size);
+    if (TlsChannel_FreeTxSpace(&self->channel) < TLS_CHANNEL_CORKED_SPACE_MIN) {
+        return flushBacklog(self);
+    }
+
+    return true;
 }
 
 static void portSetChannelMode(void *context, uint8_t channel, bool reliable)
@@ -212,6 +229,16 @@ static void portSetChannelMode(void *context, uint8_t channel, bool reliable)
 }
 
 /* ---------- private ---------- */
+
+static bool flushBacklog(TlsClientTransport *self)
+{
+    if (!pumpCiphertextOut(self)) {
+        closeConnection(self, true);
+        return false;
+    }
+
+    return true;
+}
 
 static bool resolveHost(TlsClientTransport *self)
 {
