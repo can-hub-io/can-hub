@@ -92,6 +92,8 @@ static void hubClosesPeer(void);
 static void reconnectAfterHubClose(void);
 static void floodServerWhileLogging(uint32_t rounds);
 static void sendFlood(void);
+static void serverDrainsItsSocket(void);
+static bool serverSocketReadable(void);
 static uint32_t countLogLines(const char *text);
 static void encodeMessage(uint8_t type, uint8_t *message);
 static void onClientConnected(void *context);
@@ -410,7 +412,7 @@ static void floodServerWhileLogging(uint32_t rounds)
     dup2(log_fd, STDERR_FILENO);
     for(i=0; i<rounds; i++) {
         sendFlood();
-        QuicServerTransport_OnUdpReadable(&server);
+        serverDrainsItsSocket();
     }
     dup2(original_stderr, STDERR_FILENO);
     close(original_stderr);
@@ -434,6 +436,20 @@ static void sendFlood(void)
         sendto(sender, &junk, sizeof(junk), 0, (struct sockaddr *)&address, sizeof(address));
     }
     close(sender);
+}
+
+static void serverDrainsItsSocket(void)
+{
+    while (serverSocketReadable()) {
+        QuicServerTransport_OnUdpReadable(&server);
+    }
+}
+
+static bool serverSocketReadable(void)
+{
+    struct pollfd socket = { QuicServerTransport_UdpFd(&server), POLLIN, 0 };
+
+    return poll(&socket, 1, 0) > 0;
 }
 
 static uint32_t countLogLines(const char *text)

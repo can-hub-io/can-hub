@@ -28,6 +28,7 @@ CONSUME_SCRIPT = "/work/test/e2e/scripts/consume.py"
 PRODUCE_SCRIPT = "/work/test/e2e/scripts/produce.py"
 ECHO_PROBE_SCRIPT = "/work/test/e2e/scripts/echo_probe.py"
 LATENCY_SEND_SCRIPT = "/work/test/e2e/scripts/latency_send.py"
+FLOOD_AGENT_SCRIPT = "/work/test/e2e/scripts/flood_agent.py"
 BENCH_SEND_SCRIPT = "/work/test/e2e/scripts/bench_send.py"
 AGENT_LOST_HUB = "connection lost, reconnecting in"
 SOCKETCAND_COMMANDS_SCRIPT = "/work/test/e2e/scripts/socketcand_commands.py"
@@ -568,6 +569,13 @@ class BenchKeywords:
         in_order = all(values[i] < values[i + 1] for i in range(len(values) - 1))
         complete = sorted(values) == list(range(int(count)))
         return {"received": len(values), "in_order": in_order, "complete": complete}
+
+    @keyword("Start ${count} Flooding Agents On ${server}")
+    def start_flooding_agents(self, count, server, host="127.0.0.1", port="7228"):
+        for index in range(int(count)):
+            flood = server.exec("python3", FLOOD_AGENT_SCRIPT, host, str(port), f"flood{index}",
+                                background=True, log_name=f"flood-agent-{index}")
+            flood.wait_ready("flooding", timeout=10)
 
     @keyword("Stream Timestamped Frames On ${server} ${interface}")
     def stream_timestamped_frames(self, server, interface, can_id="123", gap=0.001, duration=4.0):

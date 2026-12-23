@@ -22,6 +22,7 @@
 #include "protocol/message_header.h"
 
 #define UDP_PACKET_BUFFER_SIZE 1452
+#define UDP_PACKETS_PER_EVENT_MAX 32
 #define UDP_SOCKET_BUFFER_BYTES (4 * 1024 * 1024)
 #define KERNEL_BUFFER_OVERHEAD_FACTOR 2
 #define BYTES_PER_KIB 1024
@@ -200,9 +201,10 @@ void QuicServerTransport_OnUdpReadable(QuicServerTransport *self)
     struct sockaddr_storage peer_address;
     socklen_t peer_address_length;
     ssize_t bytes_received;
+    uint8_t packets;
 
     self->serving = true;
-    for (;;) {
+    for(packets=0; packets<UDP_PACKETS_PER_EVENT_MAX; packets++) {
         bytes_received = receivePacket(self, packet, sizeof(packet), &peer_address, &peer_address_length);
         if (bytes_received <= 0) {
             break;
