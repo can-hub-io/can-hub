@@ -181,7 +181,7 @@ bool Agent_OnCanFrame(Agent *self, uint8_t interface_index, const FrameMessage *
 
     if (frame->route_flags & FRAME_ROUTE_FLAG_ECHO) {
         outgoing.route_flags = FRAME_ROUTE_FLAG_ECHO;
-        if (EchoCorrelator_PopMatch(&self->echo, interface_index, frame->can_id, &token)) {
+        if (EchoCorrelator_PopMatch(&self->echo, interface_index, frame, &token)) {
             outgoing.route_flags |= (uint8_t)(token << FRAME_ROUTE_TOKEN_SHIFT);
         }
     } else {
@@ -479,7 +479,7 @@ static void injectFrame(Agent *self, const FrameMessage *frame)
     }
 
     token = (uint8_t)((frame->route_flags & FRAME_ROUTE_TOKEN_MASK) >> FRAME_ROUTE_TOKEN_SHIFT);
-    EchoCorrelator_Push(&self->echo, interface_index, token, frame->can_id);
+    EchoCorrelator_Push(&self->echo, interface_index, token, frame);
     if (!self->can->write_frame(self->can->context, interface_index, frame)) {
         EchoCorrelator_DropNewest(&self->echo, interface_index);
         self->tx_dropped[interface_index]++;
@@ -597,7 +597,7 @@ static bool transmitTransactionFrame(void *context, uint8_t interface_index, con
 {
     Agent *self = context;
 
-    EchoCorrelator_Push(&self->echo, interface_index, FRAME_ROUTE_NO_TOKEN, frame->can_id);
+    EchoCorrelator_Push(&self->echo, interface_index, FRAME_ROUTE_NO_TOKEN, frame);
     if (self->can->write_frame(self->can->context, interface_index, frame)) {
         return true;
     }

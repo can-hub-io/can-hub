@@ -2,8 +2,13 @@
 
 #include <string.h>
 
+#define FNV1A_OFFSET_BASIS 2166136261u
+#define FNV1A_PRIME 16777619u
+
 static uint8_t slotAt(const EchoCorrelator *self, uint8_t interface_index, uint8_t position);
 static void dropOldest(EchoCorrelator *self, uint8_t interface_index);
+static uint32_t frameDigest(const FrameMessage *frame);
+static uint32_t digestByte(uint32_t digest, uint8_t byte);
 
 /* ---------- public ---------- */
 
@@ -12,7 +17,7 @@ void EchoCorrelator_Reset(EchoCorrelator *self)
     memset(self, 0, sizeof(*self));
 }
 
-void EchoCorrelator_Push(EchoCorrelator *self, uint8_t interface_index, uint8_t token, uint32_t can_id)
+void EchoCorrelator_Push(EchoCorrelator *self, uint8_t interface_index, uint8_t token, const FrameMessage *frame)
 {
     uint8_t slot;
 
@@ -25,7 +30,7 @@ void EchoCorrelator_Push(EchoCorrelator *self, uint8_t interface_index, uint8_t 
 
     slot = slotAt(self, interface_index, self->count[interface_index]);
     self->tokens[interface_index][slot] = token;
-    self->can_ids[interface_index][slot] = can_id;
+    self->digests[interface_index][slot] = frameDigest(frame);
     self->count[interface_index]++;
 }
 
@@ -38,8 +43,9 @@ void EchoCorrelator_DropNewest(EchoCorrelator *self, uint8_t interface_index)
     self->count[interface_index]--;
 }
 
-bool EchoCorrelator_PopMatch(EchoCorrelator *self, uint8_t interface_index, uint32_t can_id, uint8_t *token)
+bool EchoCorrelator_PopMatch(EchoCorrelator *self, uint8_t interface_index, const FrameMessage *echo, uint8_t *token)
 {
+    uint32_t digest;
     uint8_t position;
     uint8_t slot;
 
@@ -47,9 +53,11 @@ bool EchoCorrelator_PopMatch(EchoCorrelator *self, uint8_t interface_index, uint
         return false;
     }
 
+    digest = frameDigest(echo);
+
     for(position=0; position<self->count[interface_index]; position++) {
         slot = slotAt(self, interface_index, position);
-        if (self->can_ids[interface_index][slot] != can_id) {
+        if (self->digests[interface_index][slot] != digest) {
             continue;
         }
 
@@ -73,4 +81,25 @@ static void dropOldest(EchoCorrelator *self, uint8_t interface_index)
 {
     self->head[interface_index] = (uint8_t)((self->head[interface_index] + 1) % ECHO_CORRELATOR_PENDING_MAX);
     self->count[interface_index]--;
+}
+
+static uint32_t frameDigest(const FrameMessage *frame)
+{
+    uint32_t digest = FNV1A_OFFSET_BASIS;
+    uint8_t i;
+
+    for(i=0; i<sizeof(frame->can_id); i++) {
+        digest = digestByte(digest, (uint8_t)(frame->can_id >> (i * 8)));
+    }
+    digest = digestByte(digest, frame->payload_length);
+    for(i=0; i<frame->payload_length; i++) {
+        digest = digestByte(digest, frame->payload[i]);
+    }
+
+    return digest;
+}
+
+static uint32_t digestByte(uint32_t digest, uint8_t byte)
+{
+    return (digest ^ byte) * FNV1A_PRIME;
 }
