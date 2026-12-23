@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, telemetryUrl, type AuthState, type TelemetryFrame } from './api'
+import { api, telemetryUrl, type AuthState, type LiveBatch, type TelemetryFrame } from './api'
 import { useToast } from './components/ui/toast'
 
 // Current auth state (bootstrap needed / authenticated / permissions).
@@ -129,28 +129,72 @@ export function useTelemetry(windowMs: number, active: boolean): TelemetrySample
       const at = Date.now()
       setSamples((current) => [...current.filter((sample) => at - sample.at <= windowMs), { at, frame }])
     }
-    return whileVisible(() => openTelemetry(keep))
+    return whileVisible(() => connectTelemetry(keep))
   }, [windowMs, active])
 
   return samples
 }
 
-function openTelemetry(onFrame: (frame: TelemetryFrame) => void): () => void {
+const connectTelemetry = (onFrame: (frame: TelemetryFrame) => void) => keepSocket(telemetryUrl(), { onMessage: onFrame })
+
+export type LiveConnection = { state: 'idle' | 'connecting' | 'open' } | { state: 'lost'; reason: string }
+
+// Follow one live view while `url` is set and the tab is visible. `onBatch`
+// gets every batch and `onInterrupted` tells that frames may be missing before
+// the next one; both must be stable.
+export function useLiveFrames(url: string | null, onBatch: (batch: LiveBatch) => void, onInterrupted: () => void): LiveConnection {
+  const [connection, setConnection] = useState<LiveConnection>({ state: 'connecting' })
+
+  useEffect(() => {
+    if (!url) return
+    return whileVisible(() => {
+      setConnection({ state: 'connecting' })
+      const stop = keepSocket<LiveBatch>(url, {
+        onMessage: onBatch,
+        onOpen: () => setConnection({ state: 'open' }),
+        onLost: (reason) => {
+          setConnection({ state: 'lost', reason: reason || 'the panel is not responding' })
+          onInterrupted()
+        },
+      })
+      return () => {
+        stop()
+        onInterrupted()
+      }
+    })
+  }, [url, onBatch, onInterrupted])
+
+  return url ? connection : { state: 'idle' }
+}
+
+interface SocketEvents<T> {
+  onMessage: (message: T) => void
+  onOpen?: () => void
+  onLost?: (reason: string) => void
+}
+
+// Hold a WebSocket of JSON messages open, reconnecting when it drops, until the
+// returned cleanup runs.
+function keepSocket<T>(url: string, { onMessage, onOpen, onLost }: SocketEvents<T>): () => void {
   let closed = false
   let socket: WebSocket | null = null
   let retry: ReturnType<typeof setTimeout> | undefined
 
   const connect = () => {
-    socket = new WebSocket(telemetryUrl())
+    socket = new WebSocket(url)
+    socket.onopen = () => !closed && onOpen?.()
     socket.onmessage = (event) => {
+      if (closed) return
       try {
-        onFrame(JSON.parse(event.data) as TelemetryFrame)
+        onMessage(JSON.parse(event.data) as T)
       } catch {
-        // ignore malformed frame
+        // ignore a malformed message
       }
     }
-    socket.onclose = () => {
-      if (!closed) retry = setTimeout(connect, 2000)
+    socket.onclose = (event) => {
+      if (closed) return
+      onLost?.(event.reason)
+      retry = setTimeout(connect, 2000)
     }
     socket.onerror = () => socket?.close()
   }

@@ -421,7 +421,33 @@ No Password Reaches The Audit Log
     Should Not Contain    ${targets}    ${AUDITED_PASSWORD}
     Should Not Contain    ${targets}    ${PASSWORD}
 
+A Live View Shows The Frames Of Its Bus
+    ${view}=    Open Live View Of truck42/vcan0 On ${WEB}
+    Wait Until Keyword Succeeds    5s    0.1s    Live View Is Listed
+
+    Inject CAN Frame On ${LOCAL_SERVER}    vcan0    123#DEAD
+
+    ${frames}=    First 1 Frames From ${view}
+    Should Be Equal As Integers    ${frames}[0][canId]    0x123
+    Should Be Equal    ${frames}[0][data]    DEAD
+    [Teardown]    Close Live View ${view}
+
+A Live View Only Shows The Ids It Asks For
+    ${view}=    Open Live View Of truck42/vcan0 On ${WEB}    filters=100:7ff
+    Wait Until Keyword Succeeds    5s    0.1s    Live View Is Listed
+
+    Inject CAN Frame On ${LOCAL_SERVER}    vcan0    200#01
+    Inject CAN Frame On ${LOCAL_SERVER}    vcan0    100#02
+
+    ${frames}=    First 1 Frames From ${view}
+    Should Be Equal    ${frames}[0][data]    02
+    [Teardown]    Close Live View ${view}
+
 *** Keywords ***
+Live View Is Listed
+    ${peers}=    GET /api/peers On ${WEB}
+    Should Contain    ${peers.text}    can-hub-web live view
+
 Setup Web Bench
     Setup Bench    ${BENCH}
     Create VCAN On ${LOCAL_SERVER}    vcan0

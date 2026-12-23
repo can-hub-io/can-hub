@@ -88,7 +88,8 @@ pub struct AuditEntry {
 }
 
 const BRIDGES_PERMISSION_VERSION: i64 = 1;
-const SCHEMA_VERSION: i64 = BRIDGES_PERMISSION_VERSION;
+const FRAMES_PERMISSION_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = FRAMES_PERMISSION_VERSION;
 
 pub struct AuthStore {
     connection: Connection,
@@ -157,13 +158,21 @@ impl AuthStore {
     fn migrate(&self) -> Result<(), StoreError> {
         let version: i64 = self.connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         if version < BRIDGES_PERMISSION_VERSION {
-            self.connection.execute(
-                "INSERT OR IGNORE INTO group_permissions (group_id, permission)
-                 SELECT id, ?1 FROM groups WHERE name = 'admins'",
-                params![Permission::BridgesManage.as_str()],
-            )?;
+            self.grant_to_admins(Permission::BridgesManage)?;
+        }
+        if version < FRAMES_PERMISSION_VERSION {
+            self.grant_to_admins(Permission::FramesRead)?;
         }
         self.connection.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))?;
+        Ok(())
+    }
+
+    fn grant_to_admins(&self, permission: Permission) -> Result<(), StoreError> {
+        self.connection.execute(
+            "INSERT OR IGNORE INTO group_permissions (group_id, permission)
+             SELECT id, ?1 FROM groups WHERE name = 'admins'",
+            params![permission.as_str()],
+        )?;
         Ok(())
     }
 
@@ -675,25 +684,46 @@ fn random_token() -> String {
 mod tests {
     use super::*;
 
-    #[test]
-    fn admins_seeded_before_bridges_gain_the_bridges_permission() {
-        let path = std::env::temp_dir().join(format!("can-hub-web-migrate-{}.db", std::process::id()));
+    /// The permissions of an admin whose group lacked `missing` when a daemon
+    /// at schema `version` last closed the store.
+    fn permissions_after_upgrade(missing: Permission, version: i64) -> HashSet<Permission> {
+        let path = std::env::temp_dir().join(format!("can-hub-web-migrate-{}-{version}.db", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let admin = {
             let store = AuthStore::open(&path).unwrap();
             let admin = store.bootstrap_admin("admin", "s3cret99", true).unwrap();
             store
                 .connection
-                .execute("DELETE FROM group_permissions WHERE permission = ?1", params![Permission::BridgesManage.as_str()])
+                .execute("DELETE FROM group_permissions WHERE permission = ?1", params![missing.as_str()])
                 .unwrap();
-            store.connection.execute_batch("PRAGMA user_version = 0").unwrap();
+            store.connection.execute_batch(&format!("PRAGMA user_version = {version}")).unwrap();
             admin
         };
 
-        let reopened = AuthStore::open(&path).unwrap();
-
-        assert!(reopened.effective_permissions(admin).unwrap().contains(&Permission::BridgesManage));
+        let permissions = AuthStore::open(&path).unwrap().effective_permissions(admin).unwrap();
         let _ = std::fs::remove_file(&path);
+        permissions
+    }
+
+    #[test]
+    fn admins_seeded_before_bridges_gain_the_bridges_permission() {
+        let permissions = permissions_after_upgrade(Permission::BridgesManage, 0);
+
+        assert!(permissions.contains(&Permission::BridgesManage));
+    }
+
+    #[test]
+    fn admins_seeded_before_live_frames_gain_the_frames_permission() {
+        let permissions = permissions_after_upgrade(Permission::FramesRead, BRIDGES_PERMISSION_VERSION);
+
+        assert!(permissions.contains(&Permission::FramesRead));
+    }
+
+    #[test]
+    fn a_frames_permission_an_operator_removed_stays_removed() {
+        let permissions = permissions_after_upgrade(Permission::FramesRead, FRAMES_PERMISSION_VERSION);
+
+        assert!(!permissions.contains(&Permission::FramesRead));
     }
 
     #[test]

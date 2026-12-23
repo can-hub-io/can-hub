@@ -54,7 +54,7 @@ CANHUB_WEB_PASSWORD=secret can-hub-web --add-user alice --db /var/lib/can-hub/we
 The daemon holds full admin power over the socket; who may do what in the
 browser is enforced in the web layer. Users (argon2id passwords) belong to
 groups; groups hold permissions by operation class — `views.read`,
-`peers.kick`, `interfaces.config`, `pins.manage`, `acl.manage`,
+`frames.read`, `peers.kick`, `interfaces.config`, `pins.manage`, `acl.manage`,
 `bridges.manage`, `users.manage` — and a user's effective permission is the
 union across its groups. An `admins` group seeded before a permission existed
 receives it once on upgrade. The last `users.manage` holder cannot be removed (anti-lockout).
@@ -75,12 +75,29 @@ how many dashboards are open, and none while no dashboard is. A browser tab in
 the background closes its socket and stops polling the API until it is shown
 again. The dashboard charts the last 60 seconds from the frames that browser
 received, so a chart starts empty and shows a gap where nothing arrived. Its
-Transactions section comes from the same poller: transactions running now, steps per second, the share of
-finished transactions that ended done and the frames dropped by a lease, plus
-the table of transactions in flight.
+Transactions section comes from the same poller: transactions running now, steps
+per second, the share of finished transactions that ended done and the frames
+dropped by a lease, plus the table of transactions in flight.
 
 The header of every tab says whether the hub answers. When it does not, the last
 data stays on screen with its age and the live rates go blank.
+
+## Live frames
+
+The Live tab shows the frames of one bus as they arrive, to look at a bus
+without installing a client: the latest frame of every id, or the running list
+of the last 1,000. It only reads, nothing is sent to the bus. Times are the
+capture times of the agent, so they follow its clock, shown in the time zone of
+the browser.
+
+For each open view the daemon connects to the hub unix socket as one more
+client, named `can-hub-web live view`, and disconnects when the view is closed,
+paused or in a background tab. Frames travel to the browser in batches, ten a
+second at most; when a browser cannot keep up, the tab says how many it missed.
+
+The hub trusts its unix socket with every bus, so **client ACLs do not apply
+here**: whoever holds `frames.read` sees the traffic of every bus. It is
+separate from `views.read` for that reason.
 
 ## Behind TLS
 

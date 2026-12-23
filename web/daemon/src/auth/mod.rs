@@ -11,6 +11,7 @@ pub mod store;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Permission {
     ViewsRead,
+    FramesRead,
     PeersKick,
     InterfacesConfig,
     PinsManage,
@@ -20,8 +21,9 @@ pub enum Permission {
 }
 
 impl Permission {
-    pub const ALL: [Permission; 7] = [
+    pub const ALL: [Permission; 8] = [
         Permission::ViewsRead,
+        Permission::FramesRead,
         Permission::PeersKick,
         Permission::InterfacesConfig,
         Permission::PinsManage,
@@ -33,6 +35,7 @@ impl Permission {
     pub fn as_str(self) -> &'static str {
         match self {
             Permission::ViewsRead => "views.read",
+            Permission::FramesRead => "frames.read",
             Permission::PeersKick => "peers.kick",
             Permission::InterfacesConfig => "interfaces.config",
             Permission::PinsManage => "pins.manage",

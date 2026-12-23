@@ -250,6 +250,47 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /api/frames/buses:
+    get:
+      tags: [views]
+      summary: Buses a live view can open
+      description: 'Permission: frames.read'
+      responses:
+        '200':
+          description: Buses and bridge groups (agentName `group`)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/BridgeEndpoint' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/frames/ws:
+    get:
+      tags: [views]
+      summary: Frames of one bus as they arrive (WebSocket)
+      description: >
+        Permission: frames.read, which covers every bus: client ACLs do not
+        apply. Read only. The server pushes a `LiveBatch` JSON message at most
+        every 100 ms, and none while the bus is silent. It closes with code 1008
+        once the session or the permission ends, 4404 when the bus is not
+        connected, 4429 when too many live views are open and 4502 when the hub
+        is lost; the close reason says it in words.
+      parameters:
+        - { name: agentName, in: query, required: true, schema: { type: string } }
+        - { name: interfaceName, in: query, required: true, schema: { type: string } }
+        - name: filters
+          in: query
+          description: Up to 16 `id:mask` pairs in hex, comma separated (`100:7ff,200:700`). Empty for every id. Bus error frames always pass.
+          schema: { type: string }
+      responses:
+        '101':
+          description: Switching Protocols (WebSocket). Messages match LiveBatch.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /api/peers/{id}/kick:
     post:
       tags: [actions]
@@ -937,7 +978,7 @@ components:
 
     Permission:
       type: string
-      enum: [views.read, peers.kick, interfaces.config, pins.manage, acl.manage, bridges.manage, users.manage]
+      enum: [views.read, frames.read, peers.kick, interfaces.config, pins.manage, acl.manage, bridges.manage, users.manage]
 
     AclLevel:
       type: string
@@ -1360,6 +1401,31 @@ components:
       required: [password]
       properties:
         password: { type: string, minLength: 8 }
+
+    LiveBatch:
+      type: object
+      description: One live view message.
+      required: [frames, lost]
+      properties:
+        frames:
+          type: array
+          description: Frames since the previous message, oldest first.
+          items: { $ref: '#/components/schemas/LiveFrame' }
+        lost:
+          type: integer
+          format: uint64
+          description: Frames that arrived after these and were left out.
+
+    LiveFrame:
+      type: object
+      required: [canId, extended, kind, timestampUs, length, data]
+      properties:
+        canId: { type: integer, format: uint32, description: Without the SocketCAN flag bits. }
+        extended: { type: boolean }
+        kind: { type: string, enum: [classic, fd, remote, error] }
+        timestampUs: { type: integer, format: uint64, description: Capture time by the clock of the agent, microseconds since the epoch. }
+        length: { type: integer, minimum: 0, maximum: 64 }
+        data: { type: string, pattern: '^([0-9A-F]{2})*$' }
 
     TelemetryFrame:
       type: object

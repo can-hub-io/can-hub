@@ -10,17 +10,21 @@
 //! implemented where useful, but the reply decoders carry the load.
 
 pub mod admin;
+pub mod frames;
 
 /// Fixed header on every message, both planes.
 pub const HEADER_SIZE: usize = 4;
 
-/// Message types used by the admin client. Data-plane FRAME (0x40) is not
-/// handled here — the panel never touches the data plane.
+/// Message types the daemon speaks: the admin family, plus what a client needs
+/// to read one bus (see `frames`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum MessageType {
     Hello = 0x01,
+    Open = 0x06,
+    OpenAck = 0x0A,
     Error = 0x09,
+    Subscribe = 0x08,
     Configure = 0x0E,
     ConfigureReply = 0x0F,
     AdminStatus = 0x10,
@@ -69,6 +73,8 @@ pub enum MessageType {
     AdminGroupListReply = 0x3B,
     AdminTxns = 0x3C,
     AdminTxnsReply = 0x3D,
+    Frame = 0x40,
+    Ping = 0x7F,
 }
 
 impl MessageType {
@@ -76,7 +82,10 @@ impl MessageType {
         use MessageType::*;
         let kind = match value {
             0x01 => Hello,
+            0x06 => Open,
+            0x0A => OpenAck,
             0x09 => Error,
+            0x08 => Subscribe,
             0x0E => Configure,
             0x0F => ConfigureReply,
             0x10 => AdminStatus,
@@ -125,6 +134,8 @@ impl MessageType {
             0x3B => AdminGroupListReply,
             0x3C => AdminTxns,
             0x3D => AdminTxnsReply,
+            0x40 => Frame,
+            0x7F => Ping,
             _ => return None,
         };
         Some(kind)

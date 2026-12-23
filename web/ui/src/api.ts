@@ -80,6 +80,21 @@ export interface Bridge {
   dropped: number
 }
 
+export interface LiveFrame {
+  canId: number
+  extended: boolean
+  kind: 'classic' | 'fd' | 'remote' | 'error'
+  timestampUs: number
+  length: number
+  // Payload in hex, two digits a byte.
+  data: string
+}
+
+export interface LiveBatch {
+  frames: LiveFrame[]
+  lost: number
+}
+
 export type MemberDirection = 'both' | 'sends' | 'receives'
 
 export interface BridgeGroupMember extends BridgeEndpoint {
@@ -305,6 +320,7 @@ export const api = {
     send('/api/acls', 'POST', { fingerprintHex, agentName, interfaceName, level }),
   aclRevoke: (fingerprintHex: string, agentName: string, interfaceName: string) =>
     send('/api/acls/revoke', 'POST', { fingerprintHex, agentName, interfaceName }),
+  liveBuses: () => getJson<BridgeEndpoint[]>('/api/frames/buses'),
   bridgeSet: (source: BridgeEndpoint, destination: BridgeEndpoint, filters: CanFilter[]) =>
     send('/api/bridges', 'POST', { source, destination, filters }),
   bridgeDelete: (source: BridgeEndpoint, destination: BridgeEndpoint) =>
@@ -356,6 +372,7 @@ export const api = {
 // Permission class required to see each tab.
 export const PERMISSION = {
   viewsRead: 'views.read',
+  framesRead: 'frames.read',
   peersKick: 'peers.kick',
   interfacesConfig: 'interfaces.config',
   pinsManage: 'pins.manage',
@@ -364,7 +381,15 @@ export const PERMISSION = {
   usersManage: 'users.manage',
 } as const
 
-export function telemetryUrl(): string {
+export const telemetryUrl = () => socketUrl('/api/telemetry/ws')
+
+export function liveFramesUrl(bus: BridgeEndpoint, filters: CanFilter[]): string {
+  const pairs = filters.map(({ canId, canMask }) => `${canId.toString(16)}:${canMask.toString(16)}`)
+  const query = new URLSearchParams({ agentName: bus.agentName, interfaceName: bus.interfaceName, filters: pairs.join(',') })
+  return socketUrl(`/api/frames/ws?${query}`)
+}
+
+function socketUrl(path: string): string {
   const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  return `${scheme}://${window.location.host}/api/telemetry/ws`
+  return `${scheme}://${window.location.host}${path}`
 }

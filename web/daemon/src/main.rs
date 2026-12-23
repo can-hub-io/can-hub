@@ -76,6 +76,7 @@ async fn main() {
     let state = AppState {
         hub,
         telemetry: telemetry_sender,
+        live_views: can_hub_web::live::view_permits(),
         auth: store,
         login_limiter: Arc::new(Mutex::new(LoginLimiter::default())),
         secure_cookies: options.secure_cookies,

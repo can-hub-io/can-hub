@@ -22,6 +22,7 @@ fn make_state() -> AppState {
     AppState {
         hub: Arc::new(crate::hub_socket::HubSessions::new("/tmp/canhub-no-such-hub.sock")),
         telemetry: crate::telemetry::channel(),
+        live_views: crate::live::view_permits(),
         auth: Arc::new(Mutex::new(AuthStore::open_in_memory().unwrap())),
         login_limiter: Arc::new(Mutex::new(LoginLimiter::default())),
         secure_cookies: false,
@@ -291,12 +292,12 @@ const WEBSOCKET_CLOSE_OPCODE: u8 = 0x8;
 const SESSION_END_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// A bare WebSocket handshake over TCP: enough to watch the server's frames.
-async fn open_telemetry_socket(address: SocketAddr, session: &SessionTokens) -> tokio::net::TcpStream {
+async fn open_socket(address: SocketAddr, path: &str, session: &SessionTokens) -> tokio::net::TcpStream {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
     let handshake = format!(
-        "GET /api/telemetry/ws HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+        "GET {path} HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
          Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\
          Cookie: canhub_session={}\r\n\r\n",
         session.session_token
@@ -330,7 +331,7 @@ async fn the_telemetry_socket_closes_once_its_session_is_revoked() {
     let state = make_state();
     let viewer = seed_session(&state, "watcher", &[Permission::ViewsRead]);
     let address = serve(state.clone()).await;
-    let mut socket = open_telemetry_socket(address, &viewer).await;
+    let mut socket = open_socket(address, "/api/telemetry/ws", &viewer).await;
 
     state.auth.lock().unwrap().delete_session(&viewer.session_token).unwrap();
     let opcode = tokio::time::timeout(SESSION_END_WAIT, next_frame_opcode(&mut socket)).await.unwrap();
@@ -347,4 +348,38 @@ async fn a_name_too_long_for_the_wire_is_a_bad_request_before_the_hub() {
     let code = status_of(state, json_with_session(Method::POST, "/api/bridge-groups/members", &bridger, body)).await;
 
     assert_eq!(code, StatusCode::BAD_REQUEST);
+}
+
+const LIVE_PATH: &str = "/api/frames/ws?agentName=bench&interfaceName=can0";
+
+#[tokio::test]
+async fn seeing_the_views_does_not_give_access_to_the_frames() {
+    let state = make_state();
+    let viewer = seed_session(&state, "viewer", &[Permission::ViewsRead]);
+
+    let code = status_of(state, request(Method::GET, "/api/frames/buses", Some(&viewer), false)).await;
+
+    assert_eq!(code, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn frames_read_alone_reaches_the_bus_list() {
+    let state = make_state();
+    let reader = seed_session(&state, "reader", &[Permission::FramesRead]);
+
+    let code = status_of(state, request(Method::GET, "/api/frames/buses", Some(&reader), false)).await;
+
+    assert_eq!(code, StatusCode::BAD_GATEWAY);
+}
+
+#[tokio::test]
+async fn a_live_view_with_the_hub_down_closes_its_socket() {
+    let state = make_state();
+    let reader = seed_session(&state, "reader", &[Permission::FramesRead]);
+    let address = serve(state).await;
+
+    let mut socket = open_socket(address, LIVE_PATH, &reader).await;
+    let opcode = tokio::time::timeout(SESSION_END_WAIT, next_frame_opcode(&mut socket)).await.unwrap();
+
+    assert_eq!(opcode, WEBSOCKET_CLOSE_OPCODE);
 }
