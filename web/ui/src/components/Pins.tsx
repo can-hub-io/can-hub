@@ -1,16 +1,15 @@
 import { useState } from 'react'
 import { api, type Pin } from '../api'
 import { useAction, usePolling } from '../hooks'
+import { fingerprintError, normalizeFingerprint } from '../lib/fingerprint'
 import { Fingerprint } from './ui/fingerprint'
-import { Button } from './ui/button'
 import { ConfirmButton } from './ui/confirm'
+import { Field } from './ui/field'
+import { FormDialog } from './ui/form-dialog'
 import { Input } from './ui/input'
+import { SectionHeader } from './ui/section-header'
 import { DataTable, type Column } from './ui/data-table'
 import { PollError } from './ui/poll-error'
-
-const FINGERPRINT_HEX_LENGTH = 64
-
-const isFingerprint = (text: string) => new RegExp(`^[0-9a-f]{${FINGERPRINT_HEX_LENGTH}}$`).test(text.toLowerCase())
 
 const COLUMNS: Column<Pin>[] = [
   { header: 'Agent', render: (p) => <span className="font-medium text-gray-900">{p.agentName}</span>, sort: (p) => p.agentName },
@@ -20,34 +19,17 @@ const COLUMNS: Column<Pin>[] = [
 export function Pins() {
   const { data, error, updatedAt, refresh } = usePolling(api.pins)
   const action = useAction(refresh)
-  const [name, setName] = useState('')
-  const [fingerprint, setFingerprint] = useState('')
-
-  const add = (event: React.FormEvent) => {
-    event.preventDefault()
-    if (!name || !fingerprint) return action.setError('name and fingerprint required')
-    if (!isFingerprint(fingerprint)) {
-      return action.setError(`a fingerprint is ${FINGERPRINT_HEX_LENGTH} hex characters; this one has ${fingerprint.length}`)
-    }
-    action.run(async () => {
-      await api.pinAdd(name, fingerprint)
-      setName('')
-      setFingerprint('')
-    }, `Pinned ${name}`)
-  }
+  const [adding, setAdding] = useState(false)
 
   return (
     <div className="space-y-4">
       <PollError error={error} updatedAt={updatedAt} />
       {action.error && <p className="text-sm text-red-600">{action.error}</p>}
-      <form className="flex flex-wrap items-center gap-2" onSubmit={add}>
-        <Input className="w-48" placeholder="agent name" value={name} onChange={(e) => setName(e.target.value)} />
-        <Input className="w-80" placeholder="fingerprint (sha256 hex)" value={fingerprint} onChange={(e) => setFingerprint(e.target.value)} />
-        <Button type="submit" disabled={action.pending}>{action.pending ? 'Adding…' : 'Add pin'}</Button>
-      </form>
-      <p className="text-xs text-gray-500">
-        Pin an agent you have not seen yet. For one that is already connected, use the Pin button on its Agents row.
-      </p>
+      <SectionHeader
+        description="Only the pinned fingerprint can use an agent name. For an agent that is already connected, use the Pin button on its Agents row."
+        addLabel="Add pin"
+        onAdd={() => setAdding(true)}
+      />
 
       <DataTable
         rows={data}
@@ -69,6 +51,33 @@ export function Pins() {
           </ConfirmButton>
         )}
       />
+      {adding && <AddPin onSaved={refresh} onClose={() => setAdding(false)} />}
     </div>
+  )
+}
+
+function AddPin({ onSaved, onClose }: { onSaved: () => void; onClose: () => void }) {
+  const action = useAction(onSaved)
+  const [name, setName] = useState('')
+  const [fingerprint, setFingerprint] = useState('')
+
+  const add = async () => {
+    const agent = name.trim()
+    const normalized = normalizeFingerprint(fingerprint)
+    if (!agent) return action.setError('Enter the agent name')
+    const invalid = fingerprintError(normalized)
+    if (invalid) return action.setError(invalid)
+    if (await action.run(() => api.pinAdd(agent, normalized), `Pinned ${agent}`)) onClose()
+  }
+
+  return (
+    <FormDialog title="Add pin" submitLabel="Add pin" pendingLabel="Adding…" pending={action.pending} error={action.error} onSubmit={add} onClose={onClose}>
+      <Field label="Agent name">
+        {(id) => <Input id={id} autoFocus value={name} onChange={(e) => setName(e.target.value)} />}
+      </Field>
+      <Field label="Fingerprint" hint="Run can-hub-agent --show-identity on the device to print it.">
+        {(id) => <Input id={id} className="font-mono text-xs" value={fingerprint} onChange={(e) => setFingerprint(e.target.value)} />}
+      </Field>
+    </FormDialog>
   )
 }

@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { api, type AuthState } from '../api'
+import { LoaderCircle } from 'lucide-react'
+import { PASSWORD_MIN } from '../lib'
 import { Logo } from './ui/Logo'
 import { Button } from './ui/button'
+import { Field } from './ui/field'
 import { Input } from './ui/input'
 
 export function Bootstrap({ onDone }: { onDone: () => void }) {
@@ -10,6 +13,7 @@ export function Bootstrap({ onDone }: { onDone: () => void }) {
       title="Create the first admin"
       subtitle="Set up the initial administrator account"
       submitLabel="Create admin"
+      pendingLabel="Creating…"
       confirmPassword
       action={(name, password) => api.setup(name, password)}
       onDone={onDone}
@@ -23,16 +27,18 @@ export function Login({ onDone }: { onDone: () => void }) {
       title="can-hub admin"
       subtitle="Sign in to the hub control panel"
       submitLabel="Sign in"
+      pendingLabel="Signing in…"
       action={(name, password) => api.login(name, password)}
       onDone={onDone}
     />
   )
 }
 
-function AuthForm({ title, subtitle, submitLabel, action, onDone, confirmPassword }: {
+function AuthForm({ title, subtitle, submitLabel, pendingLabel, action, onDone, confirmPassword }: {
   title: string
   subtitle: string
   submitLabel: string
+  pendingLabel: string
   action: (name: string, password: string) => Promise<AuthState>
   onDone: () => void
   confirmPassword?: boolean
@@ -41,19 +47,23 @@ function AuthForm({ title, subtitle, submitLabel, action, onDone, confirmPasswor
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
+    if (pending) return
     setError(null)
     if (confirmPassword) {
-      if (password.length < 8) return setError('password must be at least 8 characters')
-      if (password !== confirm) return setError('passwords do not match')
+      if (password.length < PASSWORD_MIN) return setError(`The password needs at least ${PASSWORD_MIN} characters`)
+      if (password !== confirm) return setError('The passwords do not match')
     }
+    setPending(true)
     try {
       await action(name, password)
       onDone()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
+      setPending(false)
     }
   }
 
@@ -65,26 +75,31 @@ function AuthForm({ title, subtitle, submitLabel, action, onDone, confirmPasswor
           <h1 className="text-lg font-semibold text-gray-900">{title}</h1>
           <p className="text-sm text-gray-500">{subtitle}</p>
         </div>
-        <div className="flex flex-col gap-3">
-          <Input placeholder="user" autoComplete="username" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-          <Input
-            placeholder="password"
-            type="password"
-            autoComplete={confirmPassword ? 'new-password' : 'current-password'}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+        <div className="flex flex-col gap-4">
+          {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          <Field label="User">
+            {(id) => <Input id={id} autoComplete="username" value={name} onChange={(e) => setName(e.target.value)} autoFocus />}
+          </Field>
+          <Field label="Password" hint={confirmPassword && `At least ${PASSWORD_MIN} characters.`}>
+            {(id) => (
+              <Input
+                id={id}
+                type="password"
+                autoComplete={confirmPassword ? 'new-password' : 'current-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            )}
+          </Field>
           {confirmPassword && (
-            <Input
-              placeholder="confirm password"
-              type="password"
-              autoComplete="new-password"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-            />
+            <Field label="Confirm password">
+              {(id) => <Input id={id} type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
+            </Field>
           )}
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          <Button type="submit" className="mt-1 w-full">{submitLabel}</Button>
+          <Button type="submit" className="mt-1 w-full" disabled={pending}>
+            {pending && <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />}
+            {pending ? pendingLabel : submitLabel}
+          </Button>
         </div>
       </form>
     </div>

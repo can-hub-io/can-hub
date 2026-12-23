@@ -2,15 +2,13 @@ import { useState } from 'react'
 import { api, PERMISSION, type Interface } from '../api'
 import { usePolling } from '../hooks'
 import { can } from '../lib'
+import { GROUP_AGENT } from '../lib/bridges'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ConfigureDialog } from './ConfigureDialog'
 import { DataTable, type Column } from './ui/data-table'
 import { GrantDialog } from './GrantDialog'
 import { PollError } from './ui/poll-error'
-
-// A bridge group is listed as group/<name>; the hub serves it, nothing to configure.
-const GROUP_AGENT = 'group'
 
 const MODE_LABELS: Record<Interface['mode'], string> = { unknown: '', classic: 'classic', fd: 'CAN FD' }
 
