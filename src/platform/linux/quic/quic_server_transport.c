@@ -23,6 +23,8 @@
 
 #define UDP_PACKET_BUFFER_SIZE 1452
 #define UDP_SOCKET_BUFFER_BYTES (4 * 1024 * 1024)
+#define KERNEL_BUFFER_OVERHEAD_FACTOR 2
+#define BYTES_PER_KIB 1024
 #define DCID_NOT_REMEMBERED 0
 #define DCID_HASH_SEED 2166136261
 #define DCID_HASH_PRIME 16777619
@@ -76,6 +78,8 @@ static ssize_t receivePacket(
     socklen_t *address_length
 );
 static void captureReceiveOverflows(QuicServerTransport *self, struct msghdr *message);
+static void warnReceiveOverflow(const QuicServerTransport *self);
+static uint32_t grantedReceiveBufferBytes(int32_t udp_fd);
 static void dispatchPacket(
     QuicServerTransport *self,
     const uint8_t *packet,
@@ -770,6 +774,7 @@ static ssize_t receivePacket(
 
 static void captureReceiveOverflows(QuicServerTransport *self, struct msghdr *message)
 {
+    bool overflowed_before = self->receive_overflows != 0;
     struct cmsghdr *control_message;
 
     for(control_message=CMSG_FIRSTHDR(message); control_message!=NULL; control_message=CMSG_NXTHDR(message, control_message)) {
@@ -777,6 +782,39 @@ static void captureReceiveOverflows(QuicServerTransport *self, struct msghdr *me
             memcpy(&self->receive_overflows, CMSG_DATA(control_message), sizeof(self->receive_overflows));
         }
     }
+
+    if (!overflowed_before && self->receive_overflows != 0) {
+        warnReceiveOverflow(self);
+    }
+}
+
+static void warnReceiveOverflow(const QuicServerTransport *self)
+{
+    uint32_t granted_bytes = grantedReceiveBufferBytes(self->udp_fd);
+
+    if (granted_bytes >= UDP_SOCKET_BUFFER_BYTES) {
+        LOG_WARN("the kernel is dropping QUIC packets: they arrive faster than the hub reads them");
+        return;
+    }
+
+    LOG_WARN(
+        "the kernel is dropping QUIC packets: it granted a %" PRIu32 " KiB receive buffer of the %d KiB requested; "
+        "raise the sysctl net.core.rmem_max to %d and restart the hub",
+        granted_bytes / BYTES_PER_KIB,
+        UDP_SOCKET_BUFFER_BYTES / BYTES_PER_KIB,
+        UDP_SOCKET_BUFFER_BYTES
+    );
+}
+
+/* The kernel reports twice the size it granted, to count its own overhead. */
+static uint32_t grantedReceiveBufferBytes(int32_t udp_fd)
+{
+    int32_t reported_bytes = 0;
+    socklen_t size = sizeof(reported_bytes);
+
+    getsockopt(udp_fd, SOL_SOCKET, SO_RCVBUF, &reported_bytes, &size);
+
+    return (uint32_t)reported_bytes / KERNEL_BUFFER_OVERHEAD_FACTOR;
 }
 
 static void dispatchPacket(

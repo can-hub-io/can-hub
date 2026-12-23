@@ -170,6 +170,7 @@ diff for rates (the [web panel](web.md) does this for you).
 | forwarded | frame deliveries that reached a peer |
 | dropped | deliveries dropped because the destination's TX budget was full |
 | unroutable | valid frames with no route (channel nobody opened) |
+| receive overflows | QUIC packets the kernel dropped before the hub read them, see [UDP receive buffer](#udp-receive-buffer) |
 | transactions started | transactions an agent granted |
 | transactions completed / aborted | granted transactions that ended done / any other way |
 | transactions rejected | TXN_BEGINs refused by the hub or the agent |
@@ -179,6 +180,21 @@ diff for rates (the [web panel](web.md) does this for you).
 Peer ids printed by the tables encode the transport in their high bits
 (unix `0x4...`, quic `0x8...`, tls `0xC...`, plain tcp low ids) — useful to
 spot how a peer is connected.
+
+## UDP receive buffer
+
+The hub asks for a 4 MiB receive buffer on its QUIC socket, but the kernel
+grants no more than `net.core.rmem_max`, about 208 KiB on most
+distributions. That is enough until many buses send at full rate at once;
+then the kernel drops packets the hub never sees. The hub logs a warning the
+first time it happens and counts them as `receive overflows` in
+`can-hub-cli status`. Raise the limit and restart the hub:
+
+```sh
+echo 'net.core.rmem_max = 4194304' | sudo tee /etc/sysctl.d/90-can-hub.conf
+sudo sysctl --system
+sudo systemctl restart can-hub
+```
 
 ## Limits
 
