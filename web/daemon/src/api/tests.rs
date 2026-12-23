@@ -20,7 +20,7 @@ use super::{router, AppState};
 
 fn make_state() -> AppState {
     AppState {
-        socket_path: Arc::from("/tmp/canhub-no-such-hub.sock"),
+        hub: Arc::new(crate::hub_socket::HubSessions::new("/tmp/canhub-no-such-hub.sock")),
         telemetry: crate::telemetry::channel(),
         auth: Arc::new(Mutex::new(AuthStore::open_in_memory().unwrap())),
         login_limiter: Arc::new(Mutex::new(LoginLimiter::default())),

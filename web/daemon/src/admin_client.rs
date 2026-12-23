@@ -58,6 +58,10 @@ impl<T: Read + Write> AdminClient<T> {
         Ok(client)
     }
 
+    pub fn transport(&self) -> &T {
+        &self.transport
+    }
+
     pub fn status(&mut self) -> Result<Status> {
         let reply = self.exchange(&admin::encode_status())?;
         Ok(admin::decode_status_reply(&reply)?)

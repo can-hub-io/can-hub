@@ -4,12 +4,15 @@
 //! the rate arithmetic over a real socket (the WebSocket forwarding on top is
 //! a thin broadcast→send and is covered by the unit tests).
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use can_hub_web::telemetry;
+use can_hub_web::hub_socket::HubSessions;
+use can_hub_web::telemetry::{self, TelemetryFrame};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixListener;
+use tokio::sync::broadcast::Receiver;
 
 const HELLO_SIZE: usize = 76;
 const HEADER_SIZE: usize = 4;
@@ -48,16 +51,16 @@ fn txns_reply() -> Vec<u8> {
     buffer
 }
 
-/// Serve one admin connection: read HELLO, then answer each request by type
-/// with replies parameterised by `received` (so successive connections report
-/// growing counters and the poll loop sees a positive rate).
-async fn serve_connection(listener: &UnixListener, received: u64) {
+/// Serve the poll loop's session: read HELLO, then answer each request by type.
+/// Every status request reports 100 frames more than the one before it, so the
+/// loop sees a positive rate.
+async fn serve_session(listener: UnixListener) {
     let (mut stream, _) = listener.accept().await.unwrap();
     let mut hello = [0u8; HELLO_SIZE];
     stream.read_exact(&mut hello).await.unwrap();
 
-    // The poll loop sends ADMIN_STATUS, ADMIN_INTERFACES and ADMIN_TXNS per tick.
-    for _ in 0..3 {
+    let mut received = 900;
+    loop {
         let mut header = [0u8; HEADER_SIZE];
         if stream.read_exact(&mut header).await.is_err() {
             return;
@@ -66,40 +69,47 @@ async fn serve_connection(listener: &UnixListener, received: u64) {
         if stream.read_exact(&mut payload).await.is_err() {
             return;
         }
+        if header[0] == ADMIN_STATUS {
+            received += 100;
+        }
         let reply = match header[0] {
             ADMIN_STATUS => status_reply(received),
             ADMIN_INTERFACES => interfaces_reply(received),
             ADMIN_TXNS => txns_reply(),
             other => panic!("unexpected admin request type {other:#x}"),
         };
-        stream.write_all(&reply).await.unwrap();
+        if stream.write_all(&reply).await.is_err() {
+            return;
+        }
     }
+}
+
+fn bind_hub(name: &str) -> (UnixListener, PathBuf) {
+    let path = std::env::temp_dir().join(format!("canhub-{name}-{}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    (UnixListener::bind(&path).unwrap(), path)
+}
+
+fn sessions_to(path: &Path) -> Arc<HubSessions> {
+    Arc::new(HubSessions::new(path.to_str().unwrap()))
+}
+
+async fn next_frame(receiver: &mut Receiver<Arc<TelemetryFrame>>) -> Arc<TelemetryFrame> {
+    tokio::time::timeout(Duration::from_secs(5), receiver.recv())
+        .await
+        .expect("a telemetry frame within 5s")
+        .expect("broadcast delivered")
 }
 
 #[tokio::test]
 async fn poll_loop_broadcasts_rates() {
-    let dir = std::env::temp_dir().join(format!("can-hub-web-test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let socket_path = dir.join("hub.sock");
-    let _ = std::fs::remove_file(&socket_path);
-    let listener = UnixListener::bind(&socket_path).unwrap();
-
-    // Mock hub: first sample reports 1000 frames, second reports 1100, so the
-    // ~100ms interval yields a clearly positive rate.
-    let server = tokio::spawn(async move {
-        serve_connection(&listener, 1000).await;
-        serve_connection(&listener, 1100).await;
-    });
-
+    let (listener, path) = bind_hub("telemetry-rates");
+    let server = tokio::spawn(serve_session(listener));
     let sender = telemetry::channel();
     let mut receiver = sender.subscribe();
-    let path: Arc<str> = Arc::from(socket_path.to_str().unwrap());
-    let poller = tokio::spawn(telemetry::run(path, sender, Duration::from_millis(100)));
+    let poller = tokio::spawn(telemetry::run(sessions_to(&path), sender, Duration::from_millis(100)));
 
-    let frame = tokio::time::timeout(Duration::from_secs(5), receiver.recv())
-        .await
-        .expect("a telemetry frame within 5s")
-        .expect("broadcast delivered");
+    let frame = next_frame(&mut receiver).await;
 
     assert_eq!(frame.received, 1100);
     assert!(frame.rates.received_per_s > 0.0, "expected positive rate, got {}", frame.rates.received_per_s);
@@ -110,6 +120,25 @@ async fn poll_loop_broadcasts_rates() {
     assert!(frame.transactions_in_flight.is_empty());
 
     poller.abort();
-    server.await.unwrap();
-    let _ = std::fs::remove_file(&socket_path);
+    server.abort();
+    let _ = std::fs::remove_file(&path);
+}
+
+#[tokio::test]
+async fn polling_starts_with_the_first_subscriber() {
+    let (listener, path) = bind_hub("telemetry-idle");
+    let sender = telemetry::channel();
+    let poller = tokio::spawn(telemetry::run(sessions_to(&path), sender.clone(), Duration::from_millis(10)));
+
+    let connected_unwatched = tokio::time::timeout(Duration::from_millis(200), listener.accept()).await.is_ok();
+    let server = tokio::spawn(serve_session(listener));
+    let mut receiver = sender.subscribe();
+    let frame = next_frame(&mut receiver).await;
+
+    assert!(!connected_unwatched);
+    assert_eq!(frame.received, 1100);
+
+    poller.abort();
+    server.abort();
+    let _ = std::fs::remove_file(&path);
 }

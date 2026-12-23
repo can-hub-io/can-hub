@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use can_hub_web::api::{self, AppState};
 use can_hub_web::auth::store::AuthStore;
+use can_hub_web::hub_socket::HubSessions;
 use can_hub_web::login_limiter::LoginLimiter;
 use can_hub_web::telemetry;
 
@@ -64,16 +65,16 @@ async fn main() {
 
     tokio::spawn(purge_loop(Arc::clone(&store)));
 
-    let socket_path: Arc<str> = Arc::from(options.socket_path.as_str());
+    let hub = Arc::new(HubSessions::new(options.socket_path.as_str()));
     let telemetry_sender = telemetry::channel();
     tokio::spawn(telemetry::run(
-        Arc::clone(&socket_path),
+        Arc::clone(&hub),
         telemetry_sender.clone(),
         TELEMETRY_INTERVAL,
     ));
 
     let state = AppState {
-        socket_path,
+        hub,
         telemetry: telemetry_sender,
         auth: store,
         login_limiter: Arc::new(Mutex::new(LoginLimiter::default())),

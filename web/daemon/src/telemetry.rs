@@ -8,12 +8,15 @@
 //! the thin async shell around it.
 
 use std::collections::HashMap;
+use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tokio::sync::broadcast;
 
+use crate::admin_client::{AdminClient, AdminClientError};
+use crate::hub_socket::HubSessions;
 use crate::protocol::admin::{InterfaceEntry, PeerEntry, Status, TransactionEntry};
 
 /// Cumulative hub counters lifted out of a `Status` sample.
@@ -210,11 +213,11 @@ pub fn channel() -> broadcast::Sender<Arc<TelemetryFrame>> {
     broadcast::channel(BROADCAST_CAPACITY).0
 }
 
-/// Poll loop: every `interval`, open a short admin session, sample status and
-/// interfaces, and broadcast a frame with the rates since the previous sample.
+/// Poll loop: every `interval` with somebody subscribed, sample status and
+/// interfaces and broadcast a frame with the rates since the previous sample.
 /// Connection errors are logged and the previous sample is kept.
 pub async fn run(
-    socket_path: Arc<str>,
+    hub_sessions: Arc<HubSessions>,
     sender: broadcast::Sender<Arc<TelemetryFrame>>,
     interval: Duration,
 ) {
@@ -223,7 +226,11 @@ pub async fn run(
 
     loop {
         ticker.tick().await;
-        let hub = match sample_hub(Arc::clone(&socket_path)).await {
+        if sender.receiver_count() == 0 {
+            previous = None;
+            continue;
+        }
+        let hub = match sample_hub(Arc::clone(&hub_sessions)).await {
             Ok(hub) => hub,
             Err(error) => {
                 tracing::debug!(?error, "telemetry sample failed");
@@ -238,7 +245,7 @@ pub async fn run(
             steps_total: steps_total(&hub.status, &hub.transactions),
         };
         if let Some(previous) = &previous {
-            // Ignore send errors: no subscribers right now is not a failure.
+            // Ignore send errors: the last subscriber may have just left.
             let _ = sender.send(Arc::new(frame_between(previous, &current, &hub)));
         }
         previous = Some(current);
@@ -259,23 +266,23 @@ fn frame_between(previous: &Sample, current: &Sample, hub: &HubSample) -> Teleme
     }
 }
 
-async fn sample_hub(socket_path: Arc<str>) -> Result<HubSample, crate::admin_client::AdminClientError> {
-    let joined = tokio::task::spawn_blocking(move || {
-        let mut client = crate::hub_socket::connect(&socket_path)?;
-        let status = client.status()?;
-        let interfaces = client.interfaces()?;
-        let transactions = client.transactions()?;
-        // Peers only name the clients of running transactions: skip the call when none run.
-        let peers = if transactions.is_empty() { Vec::new() } else { client.peers()? };
-        Ok(HubSample { status, interfaces, transactions, peers })
-    })
-    .await;
+async fn sample_hub(hub_sessions: Arc<HubSessions>) -> Result<HubSample, AdminClientError> {
+    let joined = tokio::task::spawn_blocking(move || hub_sessions.run(read_sample)).await;
     // A panic in the blocking task must not kill the telemetry loop: surface it
     // as an I/O error so the caller logs and keeps polling.
     match joined {
         Ok(result) => result,
-        Err(join) => Err(crate::admin_client::AdminClientError::Io(std::io::Error::other(join.to_string()))),
+        Err(join) => Err(AdminClientError::Io(std::io::Error::other(join.to_string()))),
     }
+}
+
+fn read_sample(client: &mut AdminClient<UnixStream>) -> Result<HubSample, AdminClientError> {
+    let status = client.status()?;
+    let interfaces = client.interfaces()?;
+    let transactions = client.transactions()?;
+    // Peers only name the clients of running transactions: skip the call when none run.
+    let peers = if transactions.is_empty() { Vec::new() } else { client.peers()? };
+    Ok(HubSample { status, interfaces, transactions, peers })
 }
 
 #[cfg(test)]
