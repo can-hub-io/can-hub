@@ -10,6 +10,7 @@
 #include "platform/linux/shared/tls_peer_certificate.h"
 
 #define TLS_CHANNEL_TX_BACKLOG_SIZE 8192
+#define TLS_CHANNEL_CORKED_SPACE_MIN 4096
 #define TLS_CHANNEL_CIPHERTEXT_SIZE 16384
 #define TLS_CHANNEL_CIPHERTEXT_HIGH_WATER 8192
 #define TLS_CHANNEL_NO_SOCKET (-1)

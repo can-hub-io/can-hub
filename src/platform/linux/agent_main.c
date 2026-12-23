@@ -556,6 +556,10 @@ static void corkTransport(void)
 {
     if (transport_scheme == kCONNECT_SCHEME_QUIC) {
         QuicClientTransport_Cork(&quic_transport);
+    } else if (transport_scheme == kCONNECT_SCHEME_TLS) {
+        TlsClientTransport_Cork(&tls_transport);
+    } else {
+        TcpClientTransport_Cork(&tcp_transport);
     }
 }
 
@@ -563,6 +567,10 @@ static void uncorkTransport(void)
 {
     if (transport_scheme == kCONNECT_SCHEME_QUIC) {
         QuicClientTransport_Uncork(&quic_transport);
+    } else if (transport_scheme == kCONNECT_SCHEME_TLS) {
+        TlsClientTransport_Uncork(&tls_transport);
+    } else {
+        TcpClientTransport_Uncork(&tcp_transport);
     }
 }
 

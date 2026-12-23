@@ -23,11 +23,15 @@
  * SlotFd, watching EPOLLOUT for slots that want to write. Slots fill from
  * the lowest, so only those below SlotsTouched have ever held a peer and
  * need polling.
+ *
+ * While corked, frames wait in their peer's backlog and Uncork sends each peer
+ * its frames together. Control messages never wait.
  */
 typedef struct {
     TlsChannel channel;
     int32_t fd;
     uint32_t peer_id;
+    bool staged;
     bool announced;
     uint64_t handshake_deadline_us;
     char origin[TLS_SERVER_ORIGIN_SIZE];
@@ -41,6 +45,9 @@ typedef struct {
     int32_t listen_fd;
     uint32_t next_peer_id;
     uint16_t slots_touched;
+    bool corked;
+    uint16_t staged_slots[TLS_SERVER_PEERS_MAX];
+    uint16_t staged_count;
     SlotIndexBucket peer_id_buckets[TLS_SERVER_PEER_ID_BUCKETS];
     SlotIndex slot_by_peer_id;
     TlsServerPeer peers[TLS_SERVER_PEERS_MAX];
@@ -61,6 +68,8 @@ int32_t TlsServerTransport_SlotFd(const TlsServerTransport *self, uint16_t slot)
 bool TlsServerTransport_SlotWantsWritable(const TlsServerTransport *self, uint16_t slot);
 uint32_t TlsServerTransport_SlotPeerId(const TlsServerTransport *self, uint16_t slot);
 uint16_t TlsServerTransport_SlotsTouched(const TlsServerTransport *self);
+void TlsServerTransport_Cork(TlsServerTransport *self);
+void TlsServerTransport_Uncork(TlsServerTransport *self);
 void TlsServerTransport_OnAcceptReady(TlsServerTransport *self);
 void TlsServerTransport_OnSlotReadable(TlsServerTransport *self, uint16_t slot);
 void TlsServerTransport_OnSlotWritable(TlsServerTransport *self, uint16_t slot);

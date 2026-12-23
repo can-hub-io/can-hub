@@ -45,6 +45,8 @@ typedef struct {
     TlsChannel channel;
 } TlsTestClient;
 
+#define TLS_RECORD_OVERHEAD 22
+
 static TlsServerTransport transport;
 static HubTransportPort *port;
 static HubTransportEventsRecorder recorded;
@@ -63,6 +65,8 @@ static bool sent;
 static bool client_established;
 static uint32_t peers_held;
 static bool last_client_closed;
+static ssize_t received_while_corked;
+static ssize_t received_after_uncork;
 
 static void startTransport(void);
 static void keepLogsOffSockets(void);
@@ -81,6 +85,8 @@ static void reapStalledHandshake(void);
 static void openMoreHandshakesThanAHostMayHold(void);
 static void reconnectAfterPortClose(void);
 static bool serverClosed(const TlsTestClient *client);
+static void sendThreeFramesCorked(void);
+static ssize_t receiveNow(void);
 static void encodeMessage(uint8_t type, uint8_t *message);
 
 describe("TlsServerTransport", []() {
@@ -109,6 +115,15 @@ describe("TlsServerTransport", []() {
 
         expect(recorded.controls).toBe((uint32_t)1);
         expect(recorded.last_control_type).toBe((uint8_t)kMESSAGE_TYPE_HELLO);
+    });
+
+    it("encrypts the frames of a corked event as one record", []() {
+        handshakeOneClient();
+
+        sendThreeFramesCorked();
+
+        expect(received_while_corked).toBe((ssize_t)-1);
+        expect(received_after_uncork).toBe((ssize_t)(3 * MESSAGE_SIZE + TLS_RECORD_OVERHEAD));
     });
 
     it("refuses to send to a peer still in its handshake", []() {
@@ -366,6 +381,28 @@ static bool serverClosed(const TlsTestClient *client)
     ssize_t received = recv(client->fd, &probe, sizeof(probe), MSG_DONTWAIT);
 
     return received == 0 || (received < 0 && errno != EAGAIN && errno != EWOULDBLOCK);
+}
+
+static void sendThreeFramesCorked(void)
+{
+    uint8_t message[MESSAGE_SIZE];
+    uint32_t i;
+
+    encodeMessage(kMESSAGE_TYPE_FRAME, message);
+    TlsServerTransport_Cork(&transport);
+    for(i=0; i<3; i++) {
+        port->send_frame(port->context, first_peer_id, 0, message, sizeof(message));
+    }
+    received_while_corked = receiveNow();
+    TlsServerTransport_Uncork(&transport);
+    received_after_uncork = receiveNow();
+}
+
+static ssize_t receiveNow(void)
+{
+    uint8_t received[CHUNK_SIZE];
+
+    return recv(clients[0].fd, received, sizeof(received), MSG_DONTWAIT);
 }
 
 static void encodeMessage(uint8_t type, uint8_t *message)

@@ -34,6 +34,7 @@ typedef struct {
     uint32_t fd_generation;
     bool unix_socket;
     bool connecting;
+    bool corked;
     bool connected;
 } TcpClientTransport;
 
@@ -49,5 +50,7 @@ const HostResolver *TcpClientTransport_Resolver(const TcpClientTransport *self);
 int32_t TcpClientTransport_Fd(const TcpClientTransport *self);
 uint32_t TcpClientTransport_FdGeneration(const TcpClientTransport *self);
 bool TcpClientTransport_WantsWritable(const TcpClientTransport *self);
+void TcpClientTransport_Cork(TcpClientTransport *self);
+void TcpClientTransport_Uncork(TcpClientTransport *self);
 void TcpClientTransport_OnReadable(TcpClientTransport *self);
 void TcpClientTransport_OnWritable(TcpClientTransport *self);

@@ -17,16 +17,23 @@ extern "C" {
 #define EVENTS_MAX 4
 #define NO_WAIT 0
 
+#define FRAME_SIZE 28
+#define RECEIVE_BUFFER_SIZE 4096
+
 static EpollRegistry registry;
 static TcpClientTransport transport;
 static int32_t hub_listen_fd;
 static int32_t hub_session_fd;
+static ssize_t received_while_corked;
+static ssize_t received_after_uncork;
 
 static void openHub(void);
 static void closeHub(void);
 static void initTransport(void);
 static void connectToHub(void);
 static void hubDropsSession(void);
+static void sendThreeFramesCorked(void);
+static ssize_t hubReceivesNow(void);
 static void syncTransportSlot(void);
 static int32_t transportEvents(void);
 static void reconnectAtOnce(void *context, uint64_t now_us);
@@ -61,6 +68,15 @@ describe("tcp_client_transport", []() {
 
         expect(TcpClientTransport_Fd(&transport)).toBe(first_fd);
         expect(event_count).toBe(1);
+    });
+
+    it("holds the frames of a corked drain and sends them together", []() {
+        connectToHub();
+
+        sendThreeFramesCorked();
+
+        expect(received_while_corked).toBe((ssize_t)-1);
+        expect(received_after_uncork).toBe((ssize_t)(3 * FRAME_SIZE));
     });
 });
 
@@ -113,6 +129,28 @@ static void hubDropsSession(void)
     close(hub_session_fd);
     hub_session_fd = -1;
     TcpClientTransport_OnReadable(&transport);
+}
+
+static void sendThreeFramesCorked(void)
+{
+    TransportPort *port = TcpClientTransport_Port(&transport);
+    uint8_t frame[FRAME_SIZE] = { 0 };
+    uint32_t i;
+
+    TcpClientTransport_Cork(&transport);
+    for(i=0; i<3; i++) {
+        port->send_frame(port->context, 0, frame, sizeof(frame));
+    }
+    received_while_corked = hubReceivesNow();
+    TcpClientTransport_Uncork(&transport);
+    received_after_uncork = hubReceivesNow();
+}
+
+static ssize_t hubReceivesNow(void)
+{
+    uint8_t received[RECEIVE_BUFFER_SIZE];
+
+    return recv(hub_session_fd, received, sizeof(received), MSG_DONTWAIT);
 }
 
 static void syncTransportSlot(void)

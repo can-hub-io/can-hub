@@ -111,8 +111,8 @@ static bool registerStaticPollFds(void);
 static void syncStreamSlotRegistrations(TcpServerTransport *transport, uint16_t slot_offset);
 static void syncTlsSlotRegistrations(void);
 static void dispatchEvent(const struct epoll_event *event);
-static void corkQuic(void);
-static void uncorkQuic(void);
+static void corkTransports(void);
+static void uncorkTransports(void);
 static void dispatchStreamSlotEvent(const struct epoll_event *event);
 static bool wantsIdentity(int argc, char **argv);
 static int32_t showIdentity(int argc, char **argv);
@@ -169,14 +169,14 @@ int main(int argc, char **argv)
         event_count = EpollRegistry_Wait(&poll_registry, events, MAX_EPOLL_EVENTS, HubApp_NextTimeoutMs(&app, POLL_PERIOD_MS));
 
         for(i=0; i<event_count; i++) {
-            corkQuic();
+            corkTransports();
             dispatchEvent(&events[i]);
-            uncorkQuic();
+            uncorkTransports();
         }
 
-        corkQuic();
+        corkTransports();
         HubApp_Tick(&app, Clock_MonotonicUs());
-        uncorkQuic();
+        uncorkTransports();
         if (tls_enabled) {
             TlsServerTransport_Tick(&tls_transport, Clock_MonotonicUs());
         }
@@ -690,17 +690,35 @@ static void dispatchEvent(const struct epoll_event *event)
     dispatchStreamSlotEvent(event);
 }
 
-static void corkQuic(void)
+static void corkTransports(void)
 {
     if (quic_enabled) {
         QuicServerTransport_Cork(&quic_transport);
     }
+    if (tls_enabled) {
+        TlsServerTransport_Cork(&tls_transport);
+    }
+    if (tcp_enabled) {
+        TcpServerTransport_Cork(&tcp_transport);
+    }
+    if (unix_enabled) {
+        TcpServerTransport_Cork(&unix_transport);
+    }
 }
 
-static void uncorkQuic(void)
+static void uncorkTransports(void)
 {
     if (quic_enabled) {
         QuicServerTransport_Uncork(&quic_transport);
+    }
+    if (tls_enabled) {
+        TlsServerTransport_Uncork(&tls_transport);
+    }
+    if (tcp_enabled) {
+        TcpServerTransport_Uncork(&tcp_transport);
+    }
+    if (unix_enabled) {
+        TcpServerTransport_Uncork(&unix_transport);
     }
 }
 
