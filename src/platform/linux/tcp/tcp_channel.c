@@ -6,6 +6,7 @@
 #include <sys/socket.h>
 
 #define READ_CHUNK_SIZE 2048
+#define READS_PER_EVENT_MAX 8
 
 /* ---------- public ---------- */
 
@@ -76,8 +77,9 @@ bool TcpChannel_Receive(TcpChannel *self, const MessageSink *sink)
     ssize_t bytes_received;
     size_t offset;
     size_t taken;
+    uint8_t reads;
 
-    for (;;) {
+    for(reads=0; reads<READS_PER_EVENT_MAX; reads++) {
         bytes_received = recv(self->fd, chunk, sizeof(chunk), 0);
         if (bytes_received == 0 || (bytes_received < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
             return false;
@@ -99,4 +101,6 @@ bool TcpChannel_Receive(TcpChannel *self, const MessageSink *sink)
             }
         }
     }
+
+    return true;
 }

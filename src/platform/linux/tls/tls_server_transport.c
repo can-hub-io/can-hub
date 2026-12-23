@@ -24,6 +24,7 @@
 #include "protocol/message_header.h"
 
 #define TLS_SERVER_READ_CHUNK_SIZE 4096
+#define TLS_SERVER_READS_PER_EVENT_MAX 4
 
 #define LISTEN_BACKLOG 8
 
@@ -445,8 +446,9 @@ static bool pumpCiphertextIn(TlsServerTransport *self, TlsServerPeer *peer)
 {
     uint8_t chunk[TLS_SERVER_READ_CHUNK_SIZE];
     ssize_t bytes_received;
+    uint8_t reads;
 
-    for (;;) {
+    for(reads=0; reads<TLS_SERVER_READS_PER_EVENT_MAX; reads++) {
         bytes_received = recv(peer->fd, chunk, sizeof(chunk), 0);
         if (bytes_received > 0) {
             if (!feedPeer(self, peer, chunk, (size_t)bytes_received)) {
@@ -463,6 +465,8 @@ static bool pumpCiphertextIn(TlsServerTransport *self, TlsServerPeer *peer)
 
         return false;
     }
+
+    return true;
 }
 
 static bool feedPeer(TlsServerTransport *self, TlsServerPeer *peer, const uint8_t *data, size_t size)

@@ -14,7 +14,8 @@
  * One established TCP stream carrying protocol messages: RX reassembly via
  * the framer, TX backlog so partial writes never corrupt the stream. Owns
  * no connection lifecycle — the owner binds an fd and reacts to Receive/
- * Flush reporting the stream dead.
+ * Flush reporting the stream dead. Receive takes a bounded amount per call so
+ * a fast sender cannot hold the loop; what is left keeps the fd readable.
  */
 typedef struct {
     int32_t fd;

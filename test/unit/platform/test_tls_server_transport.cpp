@@ -46,6 +46,8 @@ typedef struct {
 } TlsTestClient;
 
 #define TLS_RECORD_OVERHEAD 22
+#define BURST_RECORDS 500
+#define TURNS_MAX 100
 
 static TlsServerTransport transport;
 static HubTransportPort *port;
@@ -65,6 +67,7 @@ static bool sent;
 static bool client_established;
 static uint32_t peers_held;
 static bool last_client_closed;
+static uint32_t frames_after_one_turn;
 static ssize_t received_while_corked;
 static ssize_t received_after_uncork;
 
@@ -78,6 +81,7 @@ static void pumpHandshake(TlsTestClient *client, uint16_t slot);
 static void moveClientCiphertext(TlsTestClient *client);
 static void readServerCiphertext(TlsTestClient *client);
 static void clientSendsHello(void);
+static void clientSendsBurst(void);
 static void clientHangsUp(void);
 static void acceptWithoutHandshake(void);
 static void sendBeforeHandshake(void);
@@ -115,6 +119,16 @@ describe("TlsServerTransport", []() {
 
         expect(recorded.controls).toBe((uint32_t)1);
         expect(recorded.last_control_type).toBe((uint8_t)kMESSAGE_TYPE_HELLO);
+    });
+
+    it("takes a long burst in several turns without losing any of it", []() {
+        handshakeOneClient();
+
+        clientSendsBurst();
+
+        expect(frames_after_one_turn > 0).toBe(true);
+        expect(frames_after_one_turn < BURST_RECORDS).toBe(true);
+        expect(recorded.frames).toBe((uint32_t)BURST_RECORDS);
     });
 
     it("encrypts the frames of a corked event as one record", []() {
@@ -314,6 +328,23 @@ static void clientSendsHello(void)
     TlsChannel_Queue(&clients[0].channel, message, sizeof(message));
     moveClientCiphertext(&clients[0]);
     TlsServerTransport_OnSlotReadable(&transport, FIRST_SLOT);
+}
+
+static void clientSendsBurst(void)
+{
+    uint8_t message[MESSAGE_SIZE];
+    uint32_t i;
+
+    encodeMessage(kMESSAGE_TYPE_FRAME, message);
+    for(i=0; i<BURST_RECORDS; i++) {
+        TlsChannel_Queue(&clients[0].channel, message, sizeof(message));
+        moveClientCiphertext(&clients[0]);
+    }
+    TlsServerTransport_OnSlotReadable(&transport, FIRST_SLOT);
+    frames_after_one_turn = recorded.frames;
+    for(i=0; i<TURNS_MAX && recorded.frames < BURST_RECORDS; i++) {
+        TlsServerTransport_OnSlotReadable(&transport, FIRST_SLOT);
+    }
 }
 
 static void clientHangsUp(void)

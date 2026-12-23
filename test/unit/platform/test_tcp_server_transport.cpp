@@ -25,6 +25,8 @@ extern "C" {
 #define MESSAGE_SIZE (MESSAGE_HEADER_SIZE + PAYLOAD_SIZE)
 #define RECEIVE_BUFFER_SIZE 65536
 #define CLIENTS_MAX 4
+#define BURST_FRAMES 2000
+#define TURNS_MAX 100
 
 static TcpServerTransport transport;
 static HubTransportPort *port;
@@ -37,6 +39,7 @@ static bool sent;
 static bool fits;
 static ssize_t client_received;
 static uint8_t received_type;
+static uint32_t frames_after_one_turn;
 static ssize_t received_while_corked;
 static ssize_t received_after_uncork;
 
@@ -48,6 +51,7 @@ static int32_t connectTcp(void);
 static int32_t connectUnix(void);
 static void acceptClients(uint32_t count, int32_t (*connect_client)(void));
 static void clientSends(uint8_t type);
+static void clientSendsBurst(void);
 static void clientHangsUp(void);
 static void reconnectAfterPortClose(void);
 static void sendControlToPeer(void);
@@ -87,6 +91,16 @@ describe("TcpServerTransport over tcp", []() {
         expect(recorded.controls).toBe((uint32_t)1);
         expect(recorded.last_control_type).toBe((uint8_t)kMESSAGE_TYPE_HELLO);
         expect(recorded.frames).toBe((uint32_t)1);
+    });
+
+    it("takes a long burst in several turns without losing any of it", []() {
+        acceptClients(1, connectTcp);
+
+        clientSendsBurst();
+
+        expect(frames_after_one_turn > 0).toBe(true);
+        expect(frames_after_one_turn < BURST_FRAMES).toBe(true);
+        expect(recorded.frames).toBe((uint32_t)BURST_FRAMES);
     });
 
     it("reports the peer gone when it hangs up", []() {
@@ -290,6 +304,20 @@ static void clientSends(uint8_t type)
 {
     writeMessage(clients[0], type);
     TcpServerTransport_OnSlotReadable(&transport, FIRST_SLOT);
+}
+
+static void clientSendsBurst(void)
+{
+    uint32_t i;
+
+    for(i=0; i<BURST_FRAMES; i++) {
+        writeMessage(clients[0], kMESSAGE_TYPE_FRAME);
+    }
+    TcpServerTransport_OnSlotReadable(&transport, FIRST_SLOT);
+    frames_after_one_turn = recorded.frames;
+    for(i=0; i<TURNS_MAX && recorded.frames < BURST_FRAMES; i++) {
+        TcpServerTransport_OnSlotReadable(&transport, FIRST_SLOT);
+    }
 }
 
 static void clientHangsUp(void)
