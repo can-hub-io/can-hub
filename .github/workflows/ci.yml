@@ -276,6 +276,46 @@ jobs:
         working-directory: web/ui
         run: npm run build
 
+  # Merging a bump publishes it, so a bump is what has to pass the Robot suite.
+  # Skipped elsewhere: too slow to gate every pull request.
+  e2e:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'chore/bump-')
+    # Matches the bench image, whose glibc runs the binaries built here.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 500M
+    steps:
+      - uses: actions/checkout@v4
+      - name: install dependencies
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list 2>/dev/null || true
+          sudo apt-get update
+          sudo apt-get install -y ninja-build ccache
+      - name: load the virtual can driver
+        run: sudo modprobe vcan
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: web/daemon
+      - name: compiler cache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-e2e-${{ github.sha }}
+          restore-keys: |
+            ccache-e2e-
+            ccache-x86_64-
+      - name: robot suite
+        run: make e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-report
+          path: build/e2e
+          retention-days: 7
+
   static:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
