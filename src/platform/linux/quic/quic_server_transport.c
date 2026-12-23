@@ -211,7 +211,6 @@ void QuicServerTransport_OnUdpReadable(QuicServerTransport *self)
         }
 
         dispatchPacket(self, packet, (size_t)bytes_received, &peer_address, peer_address_length);
-        flushStagedPeers(self);
     }
 
     retryStalledReliableStreams(self);
@@ -340,7 +339,7 @@ static bool portSendFrame(void *context, uint32_t peer_id, uint8_t channel, cons
     if (!QuicControlChannel_QueueTx(&reliable->stream, data, size)) {
         return false;
     }
-    if (self->dispatching && peer == self->dispatching_peer) {
+    if (self->dispatching) {
         return true;
     }
 
@@ -856,7 +855,9 @@ static void dispatchPacket(
         closePeer(self, peer);
         return;
     }
-    flushPeer(self, peer);
+    if (peer->egress_blocked) {
+        flushPeer(self, peer);
+    }
     notifyWritable(self, peer);
 }
 
