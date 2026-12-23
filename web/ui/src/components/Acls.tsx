@@ -1,117 +1,99 @@
-import { useState } from 'react'
-import { api, type Acl, type AclLevel } from '../api'
+import { useMemo, useState } from 'react'
+import { api, type Acl } from '../api'
 import { useAction, usePolling } from '../hooks'
-import { middleFp, selectClass, unknownObject } from '../lib'
-import { Fingerprint } from './ui/fingerprint'
+import { middleFp } from '../lib'
+import { ANY, clientNames, levelRank, LEVELS, objectText } from '../lib/acl'
+import { GrantDialog } from './GrantDialog'
 import { Badge } from './ui/badge'
-import { Button } from './ui/button'
 import { ConfirmButton } from './ui/confirm'
-import { Input } from './ui/input'
 import { DataTable, type Column } from './ui/data-table'
-import { AgentOptions, InterfaceOptions, SubjectOptions } from './ui/acl-fields'
+import { Fingerprint } from './ui/fingerprint'
 import { PollError } from './ui/poll-error'
-
-const levelVariant: Record<string, 'secondary' | 'primary' | 'warning' | 'destructive'> = {
-  none: 'secondary',
-  r: 'primary',
-  rw: 'warning',
-  rwa: 'destructive',
-}
-
-const LEVEL_ORDER = ['none', 'r', 'rw', 'rwa']
-
-const COLUMNS: Column<Acl>[] = [
-  { header: 'Fingerprint', render: (a) => <Fingerprint value={a.fingerprintHex} full />, sort: (a) => a.fingerprintHex },
-  { header: 'Object', render: (a) => `${a.agentName}/${a.interfaceName}`, sort: (a) => `${a.agentName}/${a.interfaceName}` },
-  {
-    header: 'Level',
-    render: (a) => <Badge variant={levelVariant[a.level] ?? 'secondary'}>{a.level}</Badge>,
-    sort: (a) => LEVEL_ORDER.indexOf(a.level),
-  },
-]
+import { SectionHeader } from './ui/section-header'
 
 export function Acls() {
   const { data, error, updatedAt, refresh } = usePolling(api.acls)
-  const interfaces = usePolling(api.interfaces)
   const peers = usePolling(api.peers)
   const action = useAction(refresh)
-  const [fingerprint, setFingerprint] = useState('*')
-  const [agent, setAgent] = useState('*')
-  const [iface, setIface] = useState('*')
-  const [level, setLevel] = useState<AclLevel>('r')
-
-  const grant = (event: React.FormEvent) => {
-    event.preventDefault()
-    action.run(
-      () => api.aclSet(fingerprint || '*', agent || '*', iface || '*', level),
-      `Granted ${level} on ${agent || '*'}/${iface || '*'}`,
-    )
-  }
+  const [adding, setAdding] = useState(false)
+  const columns = useMemo(() => columnsFor(clientNames(peers.data)), [peers.data])
 
   return (
     <div className="space-y-4">
       <PollError error={error} updatedAt={updatedAt} />
       {action.error && <p className="text-sm text-red-600">{action.error}</p>}
-      <form className="flex flex-wrap items-center gap-2" onSubmit={grant}>
-        <Input
-          className="w-64"
-          list="acl-subjects"
-          placeholder="fingerprint or *"
-          value={fingerprint}
-          onChange={(e) => setFingerprint(e.target.value)}
-        />
-        <SubjectOptions id="acl-subjects" peers={peers.data} />
-        <Input
-          className="w-40"
-          list="acl-agents"
-          placeholder="agent or *"
-          value={agent}
-          onChange={(e) => setAgent(e.target.value)}
-        />
-        <AgentOptions id="acl-agents" interfaces={interfaces.data} />
-        <Input
-          className="w-40"
-          list="acl-interfaces"
-          placeholder="iface or *"
-          value={iface}
-          onChange={(e) => setIface(e.target.value)}
-        />
-        <InterfaceOptions id="acl-interfaces" interfaces={interfaces.data} agent={agent} />
-        <select className={selectClass} value={level} onChange={(e) => setLevel(e.target.value as AclLevel)}>
-          <option value="none">none</option>
-          <option value="r">r</option>
-          <option value="rw">rw</option>
-          <option value="rwa">rwa</option>
-        </select>
-        <Button type="submit" disabled={action.pending}>{action.pending ? 'Granting…' : 'Grant'}</Button>
-      </form>
-      {unknownObject(interfaces.data, agent, iface) && (
-        <p className="text-sm text-amber-700">
-          No interface called {agent}/{iface} is connected right now. The grant still applies if one appears — check the
-          spelling if you did not mean to pre-authorise it.
-        </p>
-      )}
-
+      <SectionHeader
+        description="A client that matches no rule can read every bus and send to none. When several rules match, the most specific one wins."
+        addLabel="Add rule"
+        onAdd={() => setAdding(true)}
+      />
       <DataTable
         rows={data}
-        columns={COLUMNS}
+        columns={columns}
         rowKey={(a) => `${a.fingerprintHex}-${a.agentName}-${a.interfaceName}`}
-        searchLabel="Search fingerprint or bus"
+        searchLabel="Search client, fingerprint or bus"
         actions={(a) => (
           <ConfirmButton
             variant="outline"
             size="sm"
             disabled={action.pending}
-            title="Revoke this grant?"
+            title="Revoke this rule?"
             description={`${middleFp(a.fingerprintHex)} on ${a.agentName}/${a.interfaceName}. Live sessions keep the access they opened with.`}
             confirmLabel="Revoke"
             destructive
-            onConfirm={() => action.run(() => api.aclRevoke(a.fingerprintHex, a.agentName, a.interfaceName), 'Grant revoked')}
+            onConfirm={() => action.run(() => api.aclRevoke(a.fingerprintHex, a.agentName, a.interfaceName), 'Rule revoked')}
           >
             Revoke
           </ConfirmButton>
         )}
       />
+      {adding && <GrantDialog rules={data} onSaved={refresh} onClose={() => setAdding(false)} />}
     </div>
   )
 }
+
+function columnsFor(names: Map<string, string>): Column<Acl>[] {
+  const nameOf = (rule: Acl) => {
+    if (rule.fingerprintHex === ANY) return 'Any client'
+    return names.get(rule.fingerprintHex) ?? 'Not connected'
+  }
+  return [
+    {
+      header: 'Client',
+      render: (a) => <Subject rule={a} name={nameOf(a)} />,
+      sort: nameOf,
+      search: (a) => a.fingerprintHex,
+    },
+    {
+      header: 'Applies to',
+      render: (a) => objectText(a.agentName, a.interfaceName),
+      sort: (a) => objectText(a.agentName, a.interfaceName),
+      search: (a) => `${a.agentName}/${a.interfaceName}`,
+    },
+    { header: 'Level', render: (a) => <Level level={a.level} />, sort: (a) => levelRank(a.level), search: (a) => `${a.level} ${labelOf(a.level)}` },
+  ]
+}
+
+function Subject({ rule, name }: { rule: Acl; name: string }) {
+  return (
+    <div>
+      <div className="font-medium text-gray-900">{name || 'Unnamed client'}</div>
+      {rule.fingerprintHex === ANY
+        ? <div className="text-xs text-gray-600">without a rule of its own</div>
+        : <Fingerprint value={rule.fingerprintHex} />}
+    </div>
+  )
+}
+
+function Level({ level }: { level: string }) {
+  const info = LEVELS.find((candidate) => candidate.value === level)
+  if (!info) return <Badge variant="secondary">{level}</Badge>
+  return (
+    <div className="space-y-1">
+      <Badge variant={info.variant}>{info.label}</Badge>
+      <div className="text-xs text-gray-600">{info.description}</div>
+    </div>
+  )
+}
+
+const labelOf = (level: string) => LEVELS.find((info) => info.value === level)?.label ?? ''

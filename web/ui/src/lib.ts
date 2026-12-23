@@ -2,6 +2,8 @@
 
 import { type Interface } from './api'
 
+export const PASSWORD_MIN = 8
+
 export const selectClass =
   'h-9 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40'
 

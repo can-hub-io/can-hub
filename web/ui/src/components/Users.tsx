@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react'
 import { api, type ManagedGroup, type ManagedUser } from '../api'
 import { useAction, usePolling } from '../hooks'
+import { PASSWORD_MIN } from '../lib'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ConfirmButton } from './ui/confirm'
+import { Field } from './ui/field'
+import { FormDialog } from './ui/form-dialog'
 import { Input } from './ui/input'
+import { SectionHeader } from './ui/section-header'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
 import { DataTable, type Column } from './ui/data-table'
-
-const PASSWORD_MIN = 8
 
 const GROUP_COLUMNS: Column<ManagedGroup>[] = [
   { header: 'Group', render: (g) => <span className="font-medium text-gray-900">{g.name}</span>, sort: (g) => g.name },
@@ -24,9 +26,7 @@ export function Users({ currentUser }: { currentUser: string | null }) {
     groups.refresh()
   }
   const action = useAction(refreshAll)
-  const [userName, setUserName] = useState('')
-  const [userPassword, setUserPassword] = useState('')
-  const [groupName, setGroupName] = useState('')
+  const [adding, setAdding] = useState<'user' | 'group' | null>(null)
   const [editingUser, setEditingUser] = useState<ManagedUser | null>(null)
   const [editingGroup, setEditingGroup] = useState<ManagedGroup | null>(null)
 
@@ -34,35 +34,17 @@ export function Users({ currentUser }: { currentUser: string | null }) {
   const permissionList = permissions.data ?? []
   const userColumns = useMemo(() => userColumnsFor(groups.data ?? [], currentUser), [groups.data, currentUser])
 
-  const addUser = (event: React.FormEvent) => {
-    event.preventDefault()
-    if (!userName || !userPassword) return action.setError('name and password required')
-    action.run(async () => {
-      await api.createManagedUser(userName, userPassword)
-      setUserName('')
-      setUserPassword('')
-    }, `User ${userName} created`)
-  }
-
-  const addGroup = (event: React.FormEvent) => {
-    event.preventDefault()
-    if (!groupName) return action.setError('group name required')
-    action.run(async () => {
-      await api.createManagedGroup(groupName)
-      setGroupName('')
-    }, `Group ${groupName} created`)
-  }
-
   return (
     <div className="space-y-8">
       {action.error && <p className="text-sm text-red-600">{action.error}</p>}
 
       <section className="space-y-3">
-        <h2 className="text-base font-semibold text-gray-900">Groups</h2>
-        <form className="flex flex-wrap items-center gap-2" onSubmit={addGroup}>
-          <Input className="w-56" placeholder="group name" value={groupName} onChange={(e) => setGroupName(e.target.value)} />
-          <Button type="submit" disabled={action.pending}>{action.pending ? 'Adding…' : 'Add group'}</Button>
-        </form>
+        <SectionHeader
+          title="Groups"
+          description="A user has the permissions of every group they belong to."
+          addLabel="Add group"
+          onAdd={() => setAdding('group')}
+        />
         <DataTable
           rows={groups.data}
           columns={GROUP_COLUMNS}
@@ -89,19 +71,7 @@ export function Users({ currentUser }: { currentUser: string | null }) {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-semibold text-gray-900">Users</h2>
-        <form className="flex flex-wrap items-center gap-2" onSubmit={addUser}>
-          <Input className="w-56" placeholder="user name" value={userName} onChange={(e) => setUserName(e.target.value)} />
-          <Input
-            className="w-56"
-            placeholder="password"
-            type="password"
-            autoComplete="new-password"
-            value={userPassword}
-            onChange={(e) => setUserPassword(e.target.value)}
-          />
-          <Button type="submit" disabled={action.pending}>{action.pending ? 'Adding…' : 'Add user'}</Button>
-        </form>
+        <SectionHeader title="Users" addLabel="Add user" onAdd={() => setAdding('user')} />
         <DataTable
           rows={users.data}
           columns={userColumns}
@@ -130,6 +100,8 @@ export function Users({ currentUser }: { currentUser: string | null }) {
         />
       </section>
 
+      {adding === 'group' && <AddGroup onSaved={refreshAll} onClose={() => setAdding(null)} />}
+      {adding === 'user' && <AddUser onSaved={refreshAll} onClose={() => setAdding(null)} />}
       {editingGroup && (
         <EditGroup group={editingGroup} permissions={permissionList} onSaved={refreshAll} onClose={() => setEditingGroup(null)} />
       )}
@@ -143,6 +115,49 @@ export function Users({ currentUser }: { currentUser: string | null }) {
         />
       )}
     </div>
+  )
+}
+
+function AddGroup({ onSaved, onClose }: { onSaved: () => void; onClose: () => void }) {
+  const action = useAction(onSaved)
+  const [name, setName] = useState('')
+
+  const add = async () => {
+    const group = name.trim()
+    if (!group) return action.setError('Enter the group name')
+    if (await action.run(() => api.createManagedGroup(group), `Group ${group} created`)) onClose()
+  }
+
+  return (
+    <FormDialog title="Add group" submitLabel="Add group" pendingLabel="Adding…" pending={action.pending} error={action.error} onSubmit={add} onClose={onClose}>
+      <Field label="Name" hint="It starts without permissions: use Edit on its row to give it some.">
+        {(id) => <Input id={id} autoFocus value={name} onChange={(e) => setName(e.target.value)} />}
+      </Field>
+    </FormDialog>
+  )
+}
+
+function AddUser({ onSaved, onClose }: { onSaved: () => void; onClose: () => void }) {
+  const action = useAction(onSaved)
+  const [name, setName] = useState('')
+  const [password, setPassword] = useState('')
+
+  const add = async () => {
+    const user = name.trim()
+    if (!user) return action.setError('Enter the user name')
+    if (password.length < PASSWORD_MIN) return action.setError(`The password needs at least ${PASSWORD_MIN} characters`)
+    if (await action.run(() => api.createManagedUser(user, password), `User ${user} created`)) onClose()
+  }
+
+  return (
+    <FormDialog title="Add user" submitLabel="Add user" pendingLabel="Adding…" pending={action.pending} error={action.error} onSubmit={add} onClose={onClose}>
+      <Field label="User name" hint="It starts in no group: use Edit on its row to add it to one.">
+        {(id) => <Input id={id} autoFocus autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />}
+      </Field>
+      <Field label="Password" hint={`At least ${PASSWORD_MIN} characters.`}>
+        {(id) => <Input id={id} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
+      </Field>
+    </FormDialog>
   )
 }
 

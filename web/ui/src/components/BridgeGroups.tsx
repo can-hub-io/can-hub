@@ -1,16 +1,21 @@
 import { useState } from 'react'
 import { api, type BridgeGroup, type Interface, type MemberDirection } from '../api'
 import { useAction, usePolling } from '../hooks'
-import { endpointOf, filtersOf, nameOf, textOf } from '../lib/bridges'
-import { InterfaceNames } from './Bridges'
+import { busChoices, endpointOf, filtersOf, nameOf, textOf } from '../lib/bridges'
+import { chosen } from '../lib/choice'
+import { EditIds, IdsField } from './BridgeFields'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
-import { ConfirmButton } from './ui/confirm'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
+import { ChoiceField, Field } from './ui/field'
+import { FormDialog } from './ui/form-dialog'
 import { Input } from './ui/input'
 import { selectClass } from '../lib'
+import { cn } from '../lib/utils'
 import { DataTable, type Column } from './ui/data-table'
 import { PollError } from './ui/poll-error'
+import { RowMenu } from './ui/row-menu'
+import { SectionHeader } from './ui/section-header'
 
 const MEMBER_FILTERS_MAX = 8
 
@@ -31,66 +36,98 @@ const COLUMNS: Column<BridgeGroup>[] = [
 export function BridgeGroups({ interfaces }: { interfaces: Interface[] | null }) {
   const { data, error, updatedAt, refresh } = usePolling(api.bridgeGroups)
   const action = useAction(refresh)
-  const [name, setName] = useState('')
-  const [ids, setIds] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [editingIds, setEditingIds] = useState<BridgeGroup | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const edited = (data ?? []).find((group) => group.name === editing) ?? null
 
-  const create = (event: React.FormEvent) => {
-    event.preventDefault()
-    const filters = filtersOf(ids)
-    if (!name.trim()) return action.setError('Name the group')
-    if (typeof filters === 'string') return action.setError(filters)
-    action.run(() => api.bridgeGroupSet(name.trim(), filters), `Group ${name.trim()} saved`)
-  }
-
   return (
     <section className="space-y-4">
-      <h2 className="text-base font-semibold text-gray-900">Groups</h2>
       <PollError error={error} updatedAt={updatedAt} />
       {action.error && <p className="text-sm text-red-600">{action.error}</p>}
-      <p className="text-sm text-gray-600">
-        The buses of a group behave as one: a frame captured on any member is injected into every other member, never
-        back into the one it came from. Saving an existing group replaces its ids and keeps its members. Clients
-        also open a group as the interface group/&lt;name&gt; to read every member and write into all of them.
-      </p>
-      <form className="flex flex-wrap items-center gap-2" onSubmit={create}>
-        <Input className="w-48" placeholder="group name" value={name} onChange={(e) => setName(e.target.value)} />
-        <Input
-          className="w-64"
-          placeholder="hex ids: 100 200:700 (empty = all)"
-          value={ids}
-          onChange={(e) => setIds(e.target.value)}
-        />
-        <Button type="submit" disabled={action.pending}>{action.pending ? 'Saving…' : 'Save group'}</Button>
-      </form>
+      <SectionHeader
+        title="Groups"
+        description="The buses of a group behave as one: a frame captured on any member is injected into every other member, never back into the one it came from. Clients also open a group as the interface group/<name> to read every member and write into all of them."
+        addLabel="Add group"
+        onAdd={() => setAdding(true)}
+      />
 
       <DataTable
         rows={data}
         columns={COLUMNS}
         rowKey={(group) => group.name}
         actions={(group) => (
-          <>
-            <Button variant="outline" size="sm" onClick={() => setEditing(group.name)}>Members…</Button>
-            <ConfirmButton
-              variant="outline"
-              size="sm"
-              disabled={action.pending}
-              title="Delete this group?"
-              description={`Its ${group.members.length} buses stop feeding each other.`}
-              confirmLabel="Delete"
-              destructive
-              onConfirm={() => action.run(() => api.bridgeGroupDelete(group.name), 'Group deleted')}
-            >
-              Delete
-            </ConfirmButton>
-          </>
+          <RowMenu
+            label={`Actions for ${group.name}`}
+            disabled={action.pending}
+            actions={[
+              { label: 'Members…', onSelect: () => setEditing(group.name) },
+              { label: 'Edit ids…', onSelect: () => setEditingIds(group) },
+              {
+                label: 'Delete…',
+                confirm: {
+                  title: `Delete group ${group.name}?`,
+                  description: `Its ${group.members.length} buses stop feeding each other.`,
+                  confirmLabel: 'Delete',
+                },
+                onSelect: () => action.run(() => api.bridgeGroupDelete(group.name), 'Group deleted'),
+              },
+            ]}
+          />
         )}
       />
+      {adding && (
+        <AddGroup
+          groups={data}
+          onSaved={refresh}
+          onCreated={setEditing}
+          onClose={() => setAdding(false)}
+        />
+      )}
+      {editingIds && (
+        <EditIds
+          title={`Edit ids · ${editingIds.name}`}
+          filters={editingIds.filters}
+          save={(filters) => api.bridgeGroupSet(editingIds.name, filters)}
+          onSaved={refresh}
+          onClose={() => setEditingIds(null)}
+        />
+      )}
       {edited && (
         <MembersDialog group={edited} interfaces={interfaces} onChanged={refresh} onClose={() => setEditing(null)} />
       )}
     </section>
+  )
+}
+
+function AddGroup({ groups, onSaved, onCreated, onClose }: {
+  groups: BridgeGroup[] | null
+  onSaved: () => void
+  onCreated: (name: string) => void
+  onClose: () => void
+}) {
+  const action = useAction(onSaved)
+  const [name, setName] = useState('')
+  const [ids, setIds] = useState('')
+
+  const create = async () => {
+    const group = name.trim()
+    const filters = filtersOf(ids)
+    if (!group) return action.setError('Name the group')
+    if (groups?.some((existing) => existing.name === group)) return action.setError(`There is already a group called ${group}`)
+    if (typeof filters === 'string') return action.setError(filters)
+    if (!(await action.run(() => api.bridgeGroupSet(group, filters), `Group ${group} created`))) return
+    onClose()
+    onCreated(group)
+  }
+
+  return (
+    <FormDialog title="Add group" submitLabel="Add group" pendingLabel="Adding…" pending={action.pending} error={action.error} onSubmit={create} onClose={onClose}>
+      <Field label="Name" hint="You choose its buses in the next step.">
+        {(id) => <Input id={id} autoFocus value={name} onChange={(e) => setName(e.target.value)} />}
+      </Field>
+      <IdsField value={ids} onChange={setIds} />
+    </FormDialog>
   )
 }
 
@@ -112,26 +149,26 @@ function MembersDialog({ group, interfaces, onChanged, onClose }: {
   onClose: () => void
 }) {
   const action = useAction(onChanged)
-  const [member, setMember] = useState('')
+  const [member, setMember] = useState(chosen(''))
   const [direction, setDirection] = useState<MemberDirection>('both')
   const [ids, setIds] = useState('')
 
   const join = async (event: React.FormEvent) => {
     event.preventDefault()
-    const endpoint = endpointOf(member)
+    const endpoint = endpointOf(member.text)
     const filters = filtersOf(ids)
-    if (!endpoint) return action.setError('Name the bus as agent/interface')
+    if (!endpoint) return action.setError('Choose the bus, or type it as agent/interface')
     if (typeof filters === 'string') return action.setError(filters)
     if (filters.length > MEMBER_FILTERS_MAX) return action.setError(`A member takes at most ${MEMBER_FILTERS_MAX} ids`)
-    if (await action.run(() => api.bridgeGroupJoin(group.name, endpoint, direction, filters), `${member} saved in ${group.name}`)) {
-      setMember('')
+    if (await action.run(() => api.bridgeGroupJoin(group.name, endpoint, direction, filters), `${member.text} saved in ${group.name}`)) {
+      setMember(chosen(''))
       setIds('')
     }
   }
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="w-[calc(100%-2rem)] max-w-lg">
+      <DialogContent className="w-[calc(100%-2rem)] max-h-[calc(100vh-2rem)] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Members · {group.name}</DialogTitle>
         </DialogHeader>
@@ -157,29 +194,31 @@ function MembersDialog({ group, interfaces, onChanged, onClose }: {
           ))}
           {group.members.length === 0 && <li className="px-3 py-2 text-sm text-gray-500">No members yet.</li>}
         </ul>
-        <form className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]" onSubmit={join}>
-          <Input
-            list="group-member-interfaces"
-            placeholder="agent/iface"
+        <form className="mt-4 space-y-4" onSubmit={join}>
+          <ChoiceField
+            label="Bus"
+            choices={busChoices(interfaces)}
             value={member}
-            onChange={(e) => setMember(e.target.value)}
+            onChange={setMember}
+            otherLabel="Another bus…"
+            otherPlaceholder="agent/interface"
           />
-          <select
-            className={selectClass}
-            value={direction}
-            onChange={(e) => setDirection(e.target.value as MemberDirection)}
-          >
-            <option value="both">sends and receives</option>
-            <option value="sends">only sends</option>
-            <option value="receives">only receives</option>
-          </select>
-          <Input
-            placeholder="ids it sends: 100 200:700 (empty = all)"
-            value={ids}
-            onChange={(e) => setIds(e.target.value)}
-          />
-          <Button type="submit" disabled={action.pending}>Add or update</Button>
-          <InterfaceNames id="group-member-interfaces" interfaces={interfaces} />
+          <Field label="Direction">
+            {(id) => (
+              <select
+                id={id}
+                className={cn(selectClass, 'w-full')}
+                value={direction}
+                onChange={(e) => setDirection(e.target.value as MemberDirection)}
+              >
+                <option value="both">Sends and receives</option>
+                <option value="sends">Only sends</option>
+                <option value="receives">Only receives</option>
+              </select>
+            )}
+          </Field>
+          <IdsField label="CAN ids it sends" value={ids} onChange={setIds} />
+          <Button type="submit" variant="outline" disabled={action.pending}>{action.pending ? 'Saving…' : 'Add or update'}</Button>
         </form>
         <p className="text-xs text-gray-500">Adding a member that is already in the group updates its direction and ids.</p>
         <DialogFooter>

@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import { api, type Bridge, type Interface } from '../api'
-import { endpointOf, filtersOf, nameOf, textOf } from '../lib/bridges'
+import { busChoices, endpointOf, filtersOf, nameOf, textOf } from '../lib/bridges'
+import { chosen } from '../lib/choice'
 import { BridgeGroups } from './BridgeGroups'
 import { useAction, usePolling } from '../hooks'
 import { Badge } from './ui/badge'
-import { Button } from './ui/button'
-import { ConfirmButton } from './ui/confirm'
-import { Input } from './ui/input'
+import { EditIds, IdsField } from './BridgeFields'
 import { DataTable, type Column } from './ui/data-table'
+import { ChoiceField } from './ui/field'
+import { FormDialog } from './ui/form-dialog'
 import { PollError } from './ui/poll-error'
+import { RowMenu } from './ui/row-menu'
+import { SectionHeader } from './ui/section-header'
 
 const COLUMNS: Column<Bridge>[] = [
   { header: 'Source', render: (bridge) => nameOf(bridge.source), sort: (bridge) => nameOf(bridge.source) },
@@ -23,56 +26,20 @@ export function Bridges() {
   const { data, error, updatedAt, refresh } = usePolling(api.bridges)
   const interfaces = usePolling(api.interfaces)
   const action = useAction(refresh)
-  const [source, setSource] = useState('')
-  const [destination, setDestination] = useState('')
-  const [ids, setIds] = useState('')
-
-  const add = (event: React.FormEvent) => {
-    event.preventDefault()
-    const from = endpointOf(source)
-    const to = endpointOf(destination)
-    const filters = filtersOf(ids)
-    if (!from || !to) return action.setError('Name both buses as agent/interface')
-    if (typeof filters === 'string') return action.setError(filters)
-    action.run(() => api.bridgeSet(from, to, filters), `Bridging ${source} into ${destination}`)
-  }
+  const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<Bridge | null>(null)
 
   return (
     <div className="space-y-8">
       <section className="space-y-4">
-        <h2 className="text-base font-semibold text-gray-900">Routes</h2>
         <PollError error={error} updatedAt={updatedAt} />
         {action.error && <p className="text-sm text-red-600">{action.error}</p>}
-        <p className="text-sm text-gray-600">
-          Frames captured on the source bus are injected into the destination bus. Two routes in opposite directions join
-          both buses; a bridged frame is never bridged again, so they do not loop. For telemetry, diagnostics and
-          replication, not for control loops over the network.
-        </p>
-        <form className="flex flex-wrap items-center gap-2" onSubmit={add}>
-          <Input
-            className="w-48"
-            list="bridge-interfaces"
-            placeholder="source agent/iface"
-            value={source}
-            onChange={(e) => setSource(e.target.value)}
-          />
-          <span className="text-gray-500">→</span>
-          <Input
-            className="w-48"
-            list="bridge-interfaces"
-            placeholder="destination agent/iface"
-            value={destination}
-            onChange={(e) => setDestination(e.target.value)}
-          />
-          <Input
-            className="w-64"
-            placeholder="hex ids: 100 200:700 (empty = all)"
-            value={ids}
-            onChange={(e) => setIds(e.target.value)}
-          />
-          <InterfaceNames id="bridge-interfaces" interfaces={interfaces.data} />
-          <Button type="submit" disabled={action.pending}>{action.pending ? 'Adding…' : 'Add route'}</Button>
-        </form>
+        <SectionHeader
+          title="Routes"
+          description="Frames captured on the source bus are injected into the destination bus. Two routes in opposite directions join both buses; a bridged frame is never bridged again, so they do not loop. For telemetry, diagnostics and replication, not for control loops over the network."
+          addLabel="Add route"
+          onAdd={() => setAdding(true)}
+        />
 
         <DataTable
           rows={data}
@@ -80,23 +47,72 @@ export function Bridges() {
           rowKey={(bridge) => `${nameOf(bridge.source)}-${nameOf(bridge.destination)}`}
           searchLabel="Search bus or id"
           actions={(bridge) => (
-            <ConfirmButton
-              variant="outline"
-              size="sm"
+            <RowMenu
+              label={`Actions for ${nameOf(bridge.source)} to ${nameOf(bridge.destination)}`}
               disabled={action.pending}
-              title="Delete this route?"
-              description={`${nameOf(bridge.source)} stops feeding ${nameOf(bridge.destination)}.`}
-              confirmLabel="Delete"
-              destructive
-              onConfirm={() => action.run(() => api.bridgeDelete(bridge.source, bridge.destination), 'Route deleted')}
-            >
-              Delete
-            </ConfirmButton>
+              actions={[
+                { label: 'Edit ids…', onSelect: () => setEditing(bridge) },
+                {
+                  label: 'Delete…',
+                  confirm: {
+                    title: 'Delete this route?',
+                    description: `${nameOf(bridge.source)} stops feeding ${nameOf(bridge.destination)}.`,
+                    confirmLabel: 'Delete',
+                  },
+                  onSelect: () => action.run(() => api.bridgeDelete(bridge.source, bridge.destination), 'Route deleted'),
+                },
+              ]}
+            />
           )}
         />
       </section>
+      {adding && (
+        <AddRoute routes={data} interfaces={interfaces.data} onSaved={refresh} onClose={() => setAdding(false)} />
+      )}
+      {editing && (
+        <EditIds
+          title={`Edit ids · ${nameOf(editing.source)} to ${nameOf(editing.destination)}`}
+          filters={editing.filters}
+          save={(filters) => api.bridgeSet(editing.source, editing.destination, filters)}
+          onSaved={refresh}
+          onClose={() => setEditing(null)}
+        />
+      )}
       <BridgeGroups interfaces={interfaces.data} />
     </div>
+  )
+}
+
+function AddRoute({ routes, interfaces, onSaved, onClose }: {
+  routes: Bridge[] | null
+  interfaces: Interface[] | null
+  onSaved: () => void
+  onClose: () => void
+}) {
+  const action = useAction(onSaved)
+  const [source, setSource] = useState(chosen(''))
+  const [destination, setDestination] = useState(chosen(''))
+  const [ids, setIds] = useState('')
+  const buses = busChoices(interfaces)
+
+  const add = async () => {
+    const from = endpointOf(source.text)
+    const to = endpointOf(destination.text)
+    const filters = filtersOf(ids)
+    if (!from || !to) return action.setError('Choose both buses, or type them as agent/interface')
+    if (nameOf(from) === nameOf(to)) return action.setError('The source and the destination are the same bus')
+    if (typeof filters === 'string') return action.setError(filters)
+    const exists = routes?.some((route) => nameOf(route.source) === nameOf(from) && nameOf(route.destination) === nameOf(to))
+    if (exists) return action.setError('This route already exists. Use Edit ids on its row to change it.')
+    if (await action.run(() => api.bridgeSet(from, to, filters), `Bridging ${nameOf(from)} into ${nameOf(to)}`)) onClose()
+  }
+
+  return (
+    <FormDialog title="Add route" submitLabel="Add route" pendingLabel="Adding…" pending={action.pending} error={action.error} onSubmit={add} onClose={onClose}>
+      <ChoiceField label="Source" choices={buses} value={source} onChange={setSource} otherLabel="Another bus…" otherPlaceholder="agent/interface" />
+      <ChoiceField label="Destination" choices={buses} value={destination} onChange={setDestination} otherLabel="Another bus…" otherPlaceholder="agent/interface" />
+      <IdsField value={ids} onChange={setIds} />
+    </FormDialog>
   )
 }
 
@@ -109,14 +125,4 @@ function stateOf(bridge: Bridge): string {
   if (bridge.sourceOnline && bridge.destinationOnline) return 'active'
   if (!bridge.sourceOnline && !bridge.destinationOnline) return 'both ends offline'
   return `waiting for ${bridge.sourceOnline ? 'destination' : 'source'}`
-}
-
-export function InterfaceNames({ id, interfaces }: { id: string; interfaces: Interface[] | null }) {
-  return (
-    <datalist id={id}>
-      {(interfaces ?? []).map((i) => (
-        <option key={`${i.agentName}/${i.interfaceName}`} value={`${i.agentName}/${i.interfaceName}`} />
-      ))}
-    </datalist>
-  )
 }
