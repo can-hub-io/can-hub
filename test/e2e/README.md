@@ -12,7 +12,8 @@ make e2e E2E_SUITE=tests/bridge.robot   # one suite
 ```
 
 Needs Docker and the host `vcan` module (`/lib/modules` is mounted read-only so
-the container can `modprobe vcan`). Local only for now (no CI).
+the container can `modprobe vcan`). CI runs it on `chore/bump-*` pull requests
+only: merging one tags the version and publishes the release.
 
 ## Layout
 
