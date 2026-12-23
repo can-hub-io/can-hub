@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { api, type ManagedGroup, type ManagedUser } from '../api'
 import { useAction, usePolling } from '../hooks'
 import { Badge } from './ui/badge'
@@ -6,9 +6,14 @@ import { Button } from './ui/button'
 import { ConfirmButton } from './ui/confirm'
 import { Input } from './ui/input'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
-import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
+import { DataTable, type Column } from './ui/data-table'
 
 const PASSWORD_MIN = 8
+
+const GROUP_COLUMNS: Column<ManagedGroup>[] = [
+  { header: 'Group', render: (g) => <span className="font-medium text-gray-900">{g.name}</span>, sort: (g) => g.name },
+  { header: 'Permissions', render: (g) => <PermissionBadges permissions={g.permissions} />, className: 'whitespace-normal' },
+]
 
 export function Users({ currentUser }: { currentUser: string | null }) {
   const users = usePolling(api.listManagedUsers)
@@ -27,7 +32,7 @@ export function Users({ currentUser }: { currentUser: string | null }) {
 
   const groupList = groups.data ?? []
   const permissionList = permissions.data ?? []
-  const groupNameOf = (id: number) => groupList.find((g) => g.id === id)?.name ?? `#${id}`
+  const userColumns = useMemo(() => userColumnsFor(groups.data ?? [], currentUser), [groups.data, currentUser])
 
   const addUser = (event: React.FormEvent) => {
     event.preventDefault()
@@ -58,47 +63,29 @@ export function Users({ currentUser }: { currentUser: string | null }) {
           <Input className="w-56" placeholder="group name" value={groupName} onChange={(e) => setGroupName(e.target.value)} />
           <Button type="submit" disabled={action.pending}>{action.pending ? 'Adding…' : 'Add group'}</Button>
         </form>
-        <Table>
-          <Thead>
-            <Tr className="hover:bg-transparent"><Th>Group</Th><Th>Permissions</Th><Th></Th></Tr>
-          </Thead>
-          <Tbody>
-            {groupList.map((g) => (
-              <Tr key={g.id}>
-                <Td className="font-medium text-gray-900">{g.name}</Td>
-                <Td>
-                  {g.permissions.length ? (
-                    <div className="flex flex-wrap gap-1">
-                      {g.permissions.map((p) => <Badge key={p} variant="secondary" className="font-mono">{p}</Badge>)}
-                    </div>
-                  ) : (
-                    <span className="text-gray-400">none</span>
-                  )}
-                </Td>
-                <Td>
-                  <div className="flex justify-end gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setEditingGroup(g)}>Edit</Button>
-                    <ConfirmButton
-                      variant="outline"
-                      size="sm"
-                      disabled={action.pending}
-                      title={`Delete group ${g.name}?`}
-                      description="Members lose every permission this group granted them."
-                      confirmLabel="Delete"
-                      destructive
-                      onConfirm={() => action.run(() => api.deleteManagedGroup(g.id), `Group ${g.name} deleted`)}
-                    >
-                      Delete
-                    </ConfirmButton>
-                  </div>
-                </Td>
-              </Tr>
-            ))}
-            {groupList.length === 0 && (
-              <Tr className="hover:bg-transparent"><Td className="text-gray-500" colSpan={3}>No groups.</Td></Tr>
-            )}
-          </Tbody>
-        </Table>
+        <DataTable
+          rows={groups.data}
+          columns={GROUP_COLUMNS}
+          rowKey={(g) => g.id}
+          emptyText="No groups."
+          actions={(g) => (
+            <>
+              <Button variant="outline" size="sm" onClick={() => setEditingGroup(g)}>Edit</Button>
+              <ConfirmButton
+                variant="outline"
+                size="sm"
+                disabled={action.pending}
+                title={`Delete group ${g.name}?`}
+                description="Members lose every permission this group granted them."
+                confirmLabel="Delete"
+                destructive
+                onConfirm={() => action.run(() => api.deleteManagedGroup(g.id), `Group ${g.name} deleted`)}
+              >
+                Delete
+              </ConfirmButton>
+            </>
+          )}
+        />
       </section>
 
       <section className="space-y-3">
@@ -115,52 +102,32 @@ export function Users({ currentUser }: { currentUser: string | null }) {
           />
           <Button type="submit" disabled={action.pending}>{action.pending ? 'Adding…' : 'Add user'}</Button>
         </form>
-        <Table>
-          <Thead>
-            <Tr className="hover:bg-transparent"><Th>User</Th><Th>Status</Th><Th>Groups</Th><Th></Th></Tr>
-          </Thead>
-          <Tbody>
-            {(users.data ?? []).map((u) => {
-              const isSelf = u.name === currentUser
-              return (
-                <Tr key={u.id}>
-                  <Td className="font-medium text-gray-900">
-                    {u.name}
-                    {isSelf && <span className="ml-2 text-xs font-normal text-gray-400">(you)</span>}
-                  </Td>
-                  <Td>
-                    {u.enabled ? <Badge variant="success">enabled</Badge> : <Badge variant="secondary">disabled</Badge>}
-                  </Td>
-                  <Td className="text-gray-600">
-                    {u.groupIds.length ? u.groupIds.map(groupNameOf).join(', ') : <span className="text-gray-400">none</span>}
-                  </Td>
-                  <Td>
-                    <div className="flex justify-end gap-2">
-                      <Button variant="outline" size="sm" onClick={() => setEditingUser(u)}>Edit</Button>
-                      {!isSelf && (
-                        <ConfirmButton
-                          variant="outline"
-                          size="sm"
-                          disabled={action.pending}
-                          title={`Delete user ${u.name}?`}
-                          description="The account is removed and any open session for it stops working."
-                          confirmLabel="Delete"
-                          destructive
-                          onConfirm={() => action.run(() => api.deleteManagedUser(u.id), `User ${u.name} deleted`)}
-                        >
-                          Delete
-                        </ConfirmButton>
-                      )}
-                    </div>
-                  </Td>
-                </Tr>
-              )
-            })}
-            {(users.data ?? []).length === 0 && (
-              <Tr className="hover:bg-transparent"><Td className="text-gray-500" colSpan={4}>No users.</Td></Tr>
-            )}
-          </Tbody>
-        </Table>
+        <DataTable
+          rows={users.data}
+          columns={userColumns}
+          rowKey={(u) => u.id}
+          searchLabel="Search user or group"
+          emptyText="No users."
+          actions={(u) => (
+            <>
+              <Button variant="outline" size="sm" onClick={() => setEditingUser(u)}>Edit</Button>
+              {u.name !== currentUser && (
+                <ConfirmButton
+                  variant="outline"
+                  size="sm"
+                  disabled={action.pending}
+                  title={`Delete user ${u.name}?`}
+                  description="The account is removed and any open session for it stops working."
+                  confirmLabel="Delete"
+                  destructive
+                  onConfirm={() => action.run(() => api.deleteManagedUser(u.id), `User ${u.name} deleted`)}
+                >
+                  Delete
+                </ConfirmButton>
+              )}
+            </>
+          )}
+        />
       </section>
 
       {editingGroup && (
@@ -175,6 +142,38 @@ export function Users({ currentUser }: { currentUser: string | null }) {
           onClose={() => setEditingUser(null)}
         />
       )}
+    </div>
+  )
+}
+
+function userColumnsFor(groups: ManagedGroup[], currentUser: string | null): Column<ManagedUser>[] {
+  const nameById = new Map(groups.map((group) => [group.id, group.name]))
+  const groupsOf = (user: ManagedUser) => user.groupIds.map((id) => nameById.get(id) ?? `#${id}`).join(', ')
+  return [
+    {
+      header: 'User',
+      render: (u) => (
+        <span className="font-medium text-gray-900">
+          {u.name}
+          {u.name === currentUser && <span className="ml-2 text-xs font-normal text-gray-400">(you)</span>}
+        </span>
+      ),
+      sort: (u) => u.name,
+    },
+    {
+      header: 'Status',
+      render: (u) => (u.enabled ? <Badge variant="success">enabled</Badge> : <Badge variant="secondary">disabled</Badge>),
+      sort: (u) => (u.enabled ? 'enabled' : 'disabled'),
+    },
+    { header: 'Groups', render: (u) => groupsOf(u) || <span className="text-gray-400">none</span>, sort: groupsOf },
+  ]
+}
+
+function PermissionBadges({ permissions }: { permissions: string[] }) {
+  if (permissions.length === 0) return <span className="text-gray-400">none</span>
+  return (
+    <div className="flex flex-wrap gap-1">
+      {permissions.map((p) => <Badge key={p} variant="secondary" className="font-mono">{p}</Badge>)}
     </div>
   )
 }

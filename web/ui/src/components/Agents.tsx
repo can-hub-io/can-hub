@@ -1,4 +1,4 @@
-import { api, PERMISSION } from '../api'
+import { api, PERMISSION, type Agent } from '../api'
 import { useAction, usePolling } from '../hooks'
 import { can, peerId, transportOf } from '../lib'
 import { Fingerprint } from './ui/fingerprint'
@@ -6,7 +6,20 @@ import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ConfirmButton } from './ui/confirm'
 import { PollError } from './ui/poll-error'
-import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
+import { DataTable, type Column } from './ui/data-table'
+
+const COLUMNS: Column<Agent>[] = [
+  { header: 'Agent', render: (a) => <span className="font-medium text-gray-900">{a.agentName}</span>, sort: (a) => a.agentName },
+  { header: 'Peer', render: (a) => <span className="font-mono">{peerId(a.peerId)}</span>, sort: (a) => a.peerId, search: (a) => peerId(a.peerId) },
+  { header: 'Transport', render: (a) => <Badge variant="outline">{transportOf(a.peerId)}</Badge>, sort: (a) => transportOf(a.peerId) },
+  { header: 'Interfaces', render: (a) => a.interfaceCount, sort: (a) => a.interfaceCount, num: true },
+  { header: 'Fingerprint', render: (a) => <Fingerprint value={a.fingerprintHex} />, search: (a) => a.fingerprintHex },
+  {
+    header: 'Pinned',
+    render: (a) => (a.pinned ? <Badge variant="success">pinned</Badge> : <Badge variant="secondary">unpinned</Badge>),
+    sort: (a) => (a.pinned ? 'pinned' : 'unpinned'),
+  },
+]
 
 export function Agents({ permissions }: { permissions: string[] }) {
   const agents = usePolling(api.agents)
@@ -14,70 +27,41 @@ export function Agents({ permissions }: { permissions: string[] }) {
   const allowKick = can(permissions, PERMISSION.peersKick)
   const allowPin = can(permissions, PERMISSION.pinsManage)
 
-  if (!agents.data) return agents.error ? <PollError error={agents.error} updatedAt={agents.updatedAt} /> : <p className="text-gray-500">Loading…</p>
-  if (agents.data.length === 0) {
-    return (
-      <div className="space-y-3">
-        <PollError error={agents.error} updatedAt={agents.updatedAt} />
-        <p className="text-gray-500">None.</p>
-      </div>
-    )
-  }
+  if (!agents.data && agents.error) return <PollError error={agents.error} updatedAt={agents.updatedAt} />
 
-  const showActions = allowKick || allowPin
   return (
     <div className="space-y-3">
       <PollError error={agents.error} updatedAt={agents.updatedAt} />
       {action.error && <p className="text-sm text-red-600">{action.error}</p>}
-      <Table>
-        <Thead>
-          <Tr className="hover:bg-transparent">
-            <Th>Agent</Th><Th>Peer</Th><Th>Transport</Th><Th className="text-right">Interfaces</Th>
-            <Th>Fingerprint</Th><Th>Pinned</Th>{showActions && <Th></Th>}
-          </Tr>
-        </Thead>
-        <Tbody>
-          {agents.data.map((a) => {
-            return (
-              <Tr key={a.peerId}>
-                <Td className="font-medium text-gray-900">{a.agentName}</Td>
-                <Td className="font-mono">{peerId(a.peerId)}</Td>
-                <Td><Badge variant="outline">{transportOf(a.peerId)}</Badge></Td>
-                <Td className="text-right tabular-nums">{a.interfaceCount}</Td>
-                <Td><Fingerprint value={a.fingerprintHex} /></Td>
-                <Td>
-                  {a.pinned ? <Badge variant="success">pinned</Badge> : <Badge variant="secondary">unpinned</Badge>}
-                </Td>
-                {showActions && (
-                  <Td>
-                    <div className="flex justify-end gap-2">
-                      {allowPin && !a.pinned && a.fingerprintHex && (
-                        <Button size="sm" disabled={action.pending} onClick={() => action.run(() => api.pinAdd(a.agentName, a.fingerprintHex), `Pinned ${a.agentName}`)}>
-                          Pin
-                        </Button>
-                      )}
-                      {allowKick && (
-                        <ConfirmButton
-                          variant="outline"
-                          size="sm"
-                          disabled={action.pending}
-                          title={`Kick agent ${a.agentName}?`}
-                          description="Every client channel on this agent's interfaces drops until it reconnects."
-                          confirmLabel="Kick"
-                          destructive
-                          onConfirm={() => action.run(() => api.kickAgent(a.agentName), `Agent ${a.agentName} kicked`)}
-                        >
-                          Kick
-                        </ConfirmButton>
-                      )}
-                    </div>
-                  </Td>
-                )}
-              </Tr>
-            )
-          })}
-        </Tbody>
-      </Table>
+      <DataTable
+        rows={agents.data}
+        columns={COLUMNS}
+        rowKey={(a) => a.peerId}
+        searchLabel="Search agent or fingerprint"
+        actions={!allowKick && !allowPin ? undefined : (a) => (
+          <>
+            {allowPin && !a.pinned && a.fingerprintHex && (
+              <Button size="sm" disabled={action.pending} onClick={() => action.run(() => api.pinAdd(a.agentName, a.fingerprintHex), `Pinned ${a.agentName}`)}>
+                Pin
+              </Button>
+            )}
+            {allowKick && (
+              <ConfirmButton
+                variant="outline"
+                size="sm"
+                disabled={action.pending}
+                title={`Kick agent ${a.agentName}?`}
+                description="Every client channel on this agent's interfaces drops until it reconnects."
+                confirmLabel="Kick"
+                destructive
+                onConfirm={() => action.run(() => api.kickAgent(a.agentName), `Agent ${a.agentName} kicked`)}
+              >
+                Kick
+              </ConfirmButton>
+            )}
+          </>
+        )}
+      />
     </div>
   )
 }

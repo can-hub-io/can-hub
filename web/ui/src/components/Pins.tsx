@@ -1,16 +1,21 @@
 import { useState } from 'react'
-import { api } from '../api'
+import { api, type Pin } from '../api'
 import { useAction, usePolling } from '../hooks'
 import { Fingerprint } from './ui/fingerprint'
 import { Button } from './ui/button'
 import { ConfirmButton } from './ui/confirm'
 import { Input } from './ui/input'
-import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
+import { DataTable, type Column } from './ui/data-table'
 import { PollError } from './ui/poll-error'
 
 const FINGERPRINT_HEX_LENGTH = 64
 
 const isFingerprint = (text: string) => new RegExp(`^[0-9a-f]{${FINGERPRINT_HEX_LENGTH}}$`).test(text.toLowerCase())
+
+const COLUMNS: Column<Pin>[] = [
+  { header: 'Agent', render: (p) => <span className="font-medium text-gray-900">{p.agentName}</span>, sort: (p) => p.agentName },
+  { header: 'Fingerprint', render: (p) => <Fingerprint value={p.fingerprintHex} full />, sort: (p) => p.fingerprintHex },
+]
 
 export function Pins() {
   const { data, error, updatedAt, refresh } = usePolling(api.pins)
@@ -44,38 +49,26 @@ export function Pins() {
         Pin an agent you have not seen yet. For one that is already connected, use the Pin button on its Agents row.
       </p>
 
-      <Table>
-        <Thead>
-          <Tr className="hover:bg-transparent"><Th>Agent</Th><Th>Fingerprint</Th><Th></Th></Tr>
-        </Thead>
-        <Tbody>
-          {(data ?? []).map((p) => (
-            <Tr key={p.agentName}>
-              <Td className="font-medium text-gray-900">{p.agentName}</Td>
-              <Td><Fingerprint value={p.fingerprintHex} full /></Td>
-              <Td>
-                <div className="flex justify-end">
-                  <ConfirmButton
-                    variant="outline"
-                    size="sm"
-                    disabled={action.pending}
-                    title={`Delete pin for ${p.agentName}?`}
-                    description="The agent will be able to pin a new fingerprint on its next connection."
-                    confirmLabel="Delete"
-                    destructive
-                    onConfirm={() => action.run(() => api.pinDelete(p.agentName), `Pin for ${p.agentName} deleted`)}
-                  >
-                    Delete
-                  </ConfirmButton>
-                </div>
-              </Td>
-            </Tr>
-          ))}
-          {data && data.length === 0 && (
-            <Tr className="hover:bg-transparent"><Td className="text-gray-500" colSpan={3}>None.</Td></Tr>
-          )}
-        </Tbody>
-      </Table>
+      <DataTable
+        rows={data}
+        columns={COLUMNS}
+        rowKey={(p) => p.agentName}
+        searchLabel="Search agent or fingerprint"
+        actions={(p) => (
+          <ConfirmButton
+            variant="outline"
+            size="sm"
+            disabled={action.pending}
+            title={`Delete pin for ${p.agentName}?`}
+            description="The agent will be able to pin a new fingerprint on its next connection."
+            confirmLabel="Delete"
+            destructive
+            onConfirm={() => action.run(() => api.pinDelete(p.agentName), `Pin for ${p.agentName} deleted`)}
+          >
+            Delete
+          </ConfirmButton>
+        )}
+      />
     </div>
   )
 }

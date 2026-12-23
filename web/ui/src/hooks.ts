@@ -24,7 +24,27 @@ export function useAuth() {
   return { state, reload }
 }
 
-// Poll a fetcher on an interval, exposing the latest data, any error and when
+// Run `start` while the tab is on screen: it stops when the tab is hidden and
+// starts afresh when it is shown again. Returns the final cleanup.
+function whileVisible(start: () => () => void): () => void {
+  let stop: (() => void) | null = null
+  const follow = () => {
+    if (document.hidden) {
+      stop?.()
+      stop = null
+    } else if (!stop) {
+      stop = start()
+    }
+  }
+  follow()
+  document.addEventListener('visibilitychange', follow)
+  return () => {
+    document.removeEventListener('visibilitychange', follow)
+    stop?.()
+  }
+}
+
+// Poll a fetcher on an interval while the tab is visible, exposing the latest data, any error and when
 // the data last arrived (a failed poll keeps the previous data).
 export function usePolling<T>(fetcher: () => Promise<T>, intervalMs = 2000) {
   const [data, setData] = useState<T | null>(null)
@@ -46,11 +66,14 @@ export function usePolling<T>(fetcher: () => Promise<T>, intervalMs = 2000) {
         if (active) setError(cause instanceof Error ? cause.message : String(cause))
       }
     }
-    load()
-    const timer = setInterval(load, intervalMs)
+    const stopWatching = whileVisible(() => {
+      load()
+      const timer = setInterval(load, intervalMs)
+      return () => clearInterval(timer)
+    })
     return () => {
       active = false
-      clearInterval(timer)
+      stopWatching()
     }
   }, [fetcher, intervalMs, version])
 
@@ -89,41 +112,45 @@ export function useAction(refresh: () => void) {
   return { error, run, setError, pending }
 }
 
-// Subscribe to the telemetry WebSocket, reconnecting if it drops. Returns the
-// latest frame and whether the socket is currently connected.
+// Subscribe to the telemetry WebSocket while the tab is visible, reconnecting
+// if it drops. Returns the latest frame and whether the socket is currently
+// connected.
 export function useTelemetry() {
   const [frame, setFrame] = useState<TelemetryFrame | null>(null)
   const [connected, setConnected] = useState(false)
 
-  useEffect(() => {
-    let closed = false
-    let socket: WebSocket | null = null
-    let retry: ReturnType<typeof setTimeout> | undefined
-
-    const connect = () => {
-      socket = new WebSocket(telemetryUrl())
-      socket.onopen = () => setConnected(true)
-      socket.onmessage = (event) => {
-        try {
-          setFrame(JSON.parse(event.data) as TelemetryFrame)
-        } catch {
-          // ignore malformed frame
-        }
-      }
-      socket.onclose = () => {
-        setConnected(false)
-        if (!closed) retry = setTimeout(connect, 2000)
-      }
-      socket.onerror = () => socket?.close()
-    }
-    connect()
-
-    return () => {
-      closed = true
-      if (retry) clearTimeout(retry)
-      socket?.close()
-    }
-  }, [])
+  useEffect(() => whileVisible(() => openTelemetry(setFrame, setConnected)), [])
 
   return { frame, connected }
+}
+
+function openTelemetry(onFrame: (frame: TelemetryFrame) => void, onConnected: (connected: boolean) => void): () => void {
+  let closed = false
+  let socket: WebSocket | null = null
+  let retry: ReturnType<typeof setTimeout> | undefined
+
+  const connect = () => {
+    socket = new WebSocket(telemetryUrl())
+    socket.onopen = () => !closed && onConnected(true)
+    socket.onmessage = (event) => {
+      try {
+        onFrame(JSON.parse(event.data) as TelemetryFrame)
+      } catch {
+        // ignore malformed frame
+      }
+    }
+    socket.onclose = () => {
+      if (closed) return
+      onConnected(false)
+      retry = setTimeout(connect, 2000)
+    }
+    socket.onerror = () => socket?.close()
+  }
+  connect()
+
+  return () => {
+    closed = true
+    clearTimeout(retry)
+    socket?.close()
+  }
 }
