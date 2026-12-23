@@ -8,9 +8,25 @@ import { Fingerprint } from './ui/fingerprint'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ConfirmButton } from './ui/confirm'
-import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
+import { DataTable, type Column } from './ui/data-table'
 import { GrantDialog } from './GrantDialog'
 import { PollError } from './ui/poll-error'
+
+const COLUMNS: Column<Rejected>[] = [
+  { header: 'Role', render: (r) => <Badge variant="secondary">{r.role}</Badge>, sort: (r) => r.role },
+  { header: 'Name', render: (r) => <span className="font-medium text-gray-900">{r.name || '—'}</span>, sort: (r) => r.name },
+  { header: 'Fingerprint', render: (r) => <Fingerprint value={r.fingerprintHex} />, search: (r) => r.fingerprintHex },
+  { header: 'Origin', render: (r) => <span className="font-mono">{r.origin || '—'}</span>, sort: (r) => r.origin },
+  {
+    header: 'Reason',
+    render: (r) => (r.reason === 'fingerprint-mismatch'
+      ? <Badge variant="warning">fingerprint mismatch</Badge>
+      : <Badge variant="secondary">not allowed</Badge>),
+    sort: (r) => (r.reason === 'fingerprint-mismatch' ? 'fingerprint mismatch' : 'not allowed'),
+  },
+  { header: 'Attempts', render: (r) => r.attempts.toLocaleString(), sort: (r) => r.attempts, num: true },
+  { header: 'Last seen', render: (r) => `${formatUptime(r.lastSeenSeconds)} ago`, sort: (r) => r.lastSeenSeconds, num: true },
+]
 
 export function Pending({ permissions }: { permissions: string[] }) {
   const { data, error, updatedAt, refresh } = usePolling(api.rejected)
@@ -28,39 +44,15 @@ export function Pending({ permissions }: { permissions: string[] }) {
         leaves the list once it connects.
       </p>
 
-      <Table>
-        <Thead>
-          <Tr className="hover:bg-transparent">
-            <Th>Role</Th><Th>Name</Th><Th>Fingerprint</Th><Th>Origin</Th><Th>Reason</Th>
-            <Th className="text-right">Attempts</Th><Th>Last seen</Th><Th></Th>
-          </Tr>
-        </Thead>
-        <Tbody>
-          {(data ?? []).map((r) => (
-            <Tr key={`${r.role}-${r.fingerprintHex}`}>
-              <Td><Badge variant="secondary">{r.role}</Badge></Td>
-              <Td className="font-medium text-gray-900">{r.name || '—'}</Td>
-              <Td><Fingerprint value={r.fingerprintHex} /></Td>
-              <Td className="font-mono">{r.origin || '—'}</Td>
-              <Td>
-                {r.reason === 'fingerprint-mismatch'
-                  ? <Badge variant="warning">fingerprint mismatch</Badge>
-                  : <Badge variant="secondary">not allowed</Badge>}
-              </Td>
-              <Td className="text-right">{r.attempts}</Td>
-              <Td>{formatUptime(r.lastSeenSeconds)} ago</Td>
-              <Td>
-                <div className="flex justify-end">
-                  <RejectedAction rejected={r} allowAcl={allowAcl} pending={action.pending} run={action.run} onGrant={setGranting} />
-                </div>
-              </Td>
-            </Tr>
-          ))}
-          {data && data.length === 0 && (
-            <Tr className="hover:bg-transparent"><Td className="text-gray-500" colSpan={8}>None.</Td></Tr>
-          )}
-        </Tbody>
-      </Table>
+      <DataTable
+        rows={data}
+        columns={COLUMNS}
+        rowKey={(r) => `${r.role}-${r.fingerprintHex}`}
+        searchLabel="Search name, origin or fingerprint"
+        actions={(r) => (
+          <RejectedAction rejected={r} allowAcl={allowAcl} pending={action.pending} run={action.run} onGrant={setGranting} />
+        )}
+      />
 
       {granting && (
         <GrantDialog fingerprintHex={granting.fingerprintHex} onClose={() => { setGranting(null); refresh() }} />

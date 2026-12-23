@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type AclLevel } from '../api'
+import { api, type Acl, type AclLevel } from '../api'
 import { useAction, usePolling } from '../hooks'
 import { middleFp, selectClass, unknownObject } from '../lib'
 import { Fingerprint } from './ui/fingerprint'
@@ -7,7 +7,7 @@ import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ConfirmButton } from './ui/confirm'
 import { Input } from './ui/input'
-import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
+import { DataTable, type Column } from './ui/data-table'
 import { AgentOptions, InterfaceOptions, SubjectOptions } from './ui/acl-fields'
 import { PollError } from './ui/poll-error'
 
@@ -17,6 +17,18 @@ const levelVariant: Record<string, 'secondary' | 'primary' | 'warning' | 'destru
   rw: 'warning',
   rwa: 'destructive',
 }
+
+const LEVEL_ORDER = ['none', 'r', 'rw', 'rwa']
+
+const COLUMNS: Column<Acl>[] = [
+  { header: 'Fingerprint', render: (a) => <Fingerprint value={a.fingerprintHex} full />, sort: (a) => a.fingerprintHex },
+  { header: 'Object', render: (a) => `${a.agentName}/${a.interfaceName}`, sort: (a) => `${a.agentName}/${a.interfaceName}` },
+  {
+    header: 'Level',
+    render: (a) => <Badge variant={levelVariant[a.level] ?? 'secondary'}>{a.level}</Badge>,
+    sort: (a) => LEVEL_ORDER.indexOf(a.level),
+  },
+]
 
 export function Acls() {
   const { data, error, updatedAt, refresh } = usePolling(api.acls)
@@ -80,39 +92,26 @@ export function Acls() {
         </p>
       )}
 
-      <Table>
-        <Thead>
-          <Tr className="hover:bg-transparent"><Th>Fingerprint</Th><Th>Object</Th><Th>Level</Th><Th></Th></Tr>
-        </Thead>
-        <Tbody>
-          {(data ?? []).map((a) => (
-            <Tr key={`${a.fingerprintHex}-${a.agentName}-${a.interfaceName}`}>
-              <Td><Fingerprint value={a.fingerprintHex} full /></Td>
-              <Td>{a.agentName}/{a.interfaceName}</Td>
-              <Td><Badge variant={levelVariant[a.level] ?? 'secondary'}>{a.level}</Badge></Td>
-              <Td>
-                <div className="flex justify-end">
-                  <ConfirmButton
-                    variant="outline"
-                    size="sm"
-                    disabled={action.pending}
-                    title="Revoke this grant?"
-                    description={`${middleFp(a.fingerprintHex)} on ${a.agentName}/${a.interfaceName}. Live sessions keep the access they opened with.`}
-                    confirmLabel="Revoke"
-                    destructive
-                    onConfirm={() => action.run(() => api.aclRevoke(a.fingerprintHex, a.agentName, a.interfaceName), 'Grant revoked')}
-                  >
-                    Revoke
-                  </ConfirmButton>
-                </div>
-              </Td>
-            </Tr>
-          ))}
-          {data && data.length === 0 && (
-            <Tr className="hover:bg-transparent"><Td className="text-gray-500" colSpan={4}>None.</Td></Tr>
-          )}
-        </Tbody>
-      </Table>
+      <DataTable
+        rows={data}
+        columns={COLUMNS}
+        rowKey={(a) => `${a.fingerprintHex}-${a.agentName}-${a.interfaceName}`}
+        searchLabel="Search fingerprint or bus"
+        actions={(a) => (
+          <ConfirmButton
+            variant="outline"
+            size="sm"
+            disabled={action.pending}
+            title="Revoke this grant?"
+            description={`${middleFp(a.fingerprintHex)} on ${a.agentName}/${a.interfaceName}. Live sessions keep the access they opened with.`}
+            confirmLabel="Revoke"
+            destructive
+            onConfirm={() => action.run(() => api.aclRevoke(a.fingerprintHex, a.agentName, a.interfaceName), 'Grant revoked')}
+          >
+            Revoke
+          </ConfirmButton>
+        )}
+      />
     </div>
   )
 }

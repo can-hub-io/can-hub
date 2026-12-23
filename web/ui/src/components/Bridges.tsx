@@ -7,8 +7,17 @@ import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ConfirmButton } from './ui/confirm'
 import { Input } from './ui/input'
-import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
+import { DataTable, type Column } from './ui/data-table'
 import { PollError } from './ui/poll-error'
+
+const COLUMNS: Column<Bridge>[] = [
+  { header: 'Source', render: (bridge) => nameOf(bridge.source), sort: (bridge) => nameOf(bridge.source) },
+  { header: 'Destination', render: (bridge) => nameOf(bridge.destination), sort: (bridge) => nameOf(bridge.destination) },
+  { header: 'Ids', render: (bridge) => <span className="font-mono text-xs">{textOf(bridge.filters)}</span>, search: (bridge) => textOf(bridge.filters) },
+  { header: 'State', render: (bridge) => <StateBadge bridge={bridge} />, sort: stateOf },
+  { header: 'Forwarded', render: (bridge) => bridge.forwarded.toLocaleString(), sort: (bridge) => bridge.forwarded, num: true },
+  { header: 'Dropped', render: (bridge) => bridge.dropped.toLocaleString(), sort: (bridge) => bridge.dropped, num: true },
+]
 
 export function Bridges() {
   const { data, error, updatedAt, refresh } = usePolling(api.bridges)
@@ -65,44 +74,26 @@ export function Bridges() {
           <Button type="submit" disabled={action.pending}>{action.pending ? 'Adding…' : 'Add route'}</Button>
         </form>
 
-        <Table>
-          <Thead>
-            <Tr className="hover:bg-transparent">
-              <Th>Source</Th><Th>Destination</Th><Th>Ids</Th><Th>State</Th><Th>Forwarded</Th><Th>Dropped</Th><Th></Th>
-            </Tr>
-          </Thead>
-          <Tbody>
-            {(data ?? []).map((bridge) => (
-              <Tr key={`${nameOf(bridge.source)}-${nameOf(bridge.destination)}`}>
-                <Td>{nameOf(bridge.source)}</Td>
-                <Td>{nameOf(bridge.destination)}</Td>
-                <Td className="font-mono text-xs">{textOf(bridge.filters)}</Td>
-                <Td><StateBadge bridge={bridge} /></Td>
-                <Td>{bridge.forwarded}</Td>
-                <Td>{bridge.dropped}</Td>
-                <Td>
-                  <div className="flex justify-end">
-                    <ConfirmButton
-                      variant="outline"
-                      size="sm"
-                      disabled={action.pending}
-                      title="Delete this route?"
-                      description={`${nameOf(bridge.source)} stops feeding ${nameOf(bridge.destination)}.`}
-                      confirmLabel="Delete"
-                      destructive
-                      onConfirm={() => action.run(() => api.bridgeDelete(bridge.source, bridge.destination), 'Route deleted')}
-                    >
-                      Delete
-                    </ConfirmButton>
-                  </div>
-                </Td>
-              </Tr>
-            ))}
-            {data && data.length === 0 && (
-              <Tr className="hover:bg-transparent"><Td className="text-gray-500" colSpan={7}>None.</Td></Tr>
-            )}
-          </Tbody>
-        </Table>
+        <DataTable
+          rows={data}
+          columns={COLUMNS}
+          rowKey={(bridge) => `${nameOf(bridge.source)}-${nameOf(bridge.destination)}`}
+          searchLabel="Search bus or id"
+          actions={(bridge) => (
+            <ConfirmButton
+              variant="outline"
+              size="sm"
+              disabled={action.pending}
+              title="Delete this route?"
+              description={`${nameOf(bridge.source)} stops feeding ${nameOf(bridge.destination)}.`}
+              confirmLabel="Delete"
+              destructive
+              onConfirm={() => action.run(() => api.bridgeDelete(bridge.source, bridge.destination), 'Route deleted')}
+            >
+              Delete
+            </ConfirmButton>
+          )}
+        />
       </section>
       <BridgeGroups interfaces={interfaces.data} />
     </div>
@@ -110,10 +101,14 @@ export function Bridges() {
 }
 
 function StateBadge({ bridge }: { bridge: Bridge }) {
-  if (bridge.sourceOnline && bridge.destinationOnline) return <Badge variant="success">active</Badge>
-  if (!bridge.sourceOnline && !bridge.destinationOnline) return <Badge variant="warning">both ends offline</Badge>
-  const missing = bridge.sourceOnline ? 'destination' : 'source'
-  return <Badge variant="warning">waiting for {missing}</Badge>
+  const state = stateOf(bridge)
+  return <Badge variant={state === 'active' ? 'success' : 'warning'}>{state}</Badge>
+}
+
+function stateOf(bridge: Bridge): string {
+  if (bridge.sourceOnline && bridge.destinationOnline) return 'active'
+  if (!bridge.sourceOnline && !bridge.destinationOnline) return 'both ends offline'
+  return `waiting for ${bridge.sourceOnline ? 'destination' : 'source'}`
 }
 
 export function InterfaceNames({ id, interfaces }: { id: string; interfaces: Interface[] | null }) {

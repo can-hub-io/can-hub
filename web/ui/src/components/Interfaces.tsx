@@ -5,12 +5,30 @@ import { can } from '../lib'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ConfigureDialog } from './ConfigureDialog'
-import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
+import { DataTable, type Column } from './ui/data-table'
 import { GrantDialog } from './GrantDialog'
 import { PollError } from './ui/poll-error'
 
 // A bridge group is listed as group/<name>; the hub serves it, nothing to configure.
 const GROUP_AGENT = 'group'
+
+const MODE_LABELS: Record<Interface['mode'], string> = { unknown: '', classic: 'classic', fd: 'CAN FD' }
+
+const COLUMNS: Column<Interface>[] = [
+  {
+    header: 'Interface',
+    render: (i) => <span className="font-mono text-gray-800">{i.agentName}/{i.interfaceName}</span>,
+    sort: (i) => `${i.agentName}/${i.interfaceName}`,
+  },
+  {
+    header: 'Mode',
+    render: (i) => (MODE_LABELS[i.mode] ? <Badge variant="secondary">{MODE_LABELS[i.mode]}</Badge> : <span className="text-gray-400">—</span>),
+    sort: (i) => MODE_LABELS[i.mode],
+  },
+  { header: 'Subscribers', render: (i) => i.subscriberCount, sort: (i) => i.subscriberCount, num: true },
+  { header: 'Frames', render: (i) => i.framesReceived.toLocaleString(), sort: (i) => i.framesReceived, num: true },
+  { header: 'TX dropped', render: (i) => i.txDropped.toLocaleString(), sort: (i) => i.txDropped, num: true },
+]
 
 export function Interfaces({ permissions }: { permissions: string[] }) {
   const { data, error, updatedAt } = usePolling(api.interfaces)
@@ -18,43 +36,24 @@ export function Interfaces({ permissions }: { permissions: string[] }) {
   const allowAcl = can(permissions, PERMISSION.aclManage)
   const [granting, setGranting] = useState<Interface | null>(null)
   const [configuring, setConfiguring] = useState<Interface | null>(null)
-  const hasActions = allowConfig || allowAcl
 
   return (
     <div className="space-y-4">
       <PollError error={error} updatedAt={updatedAt} />
-      <Table>
-        <Thead>
-          <Tr className="hover:bg-transparent">
-            <Th>Interface</Th><Th>Mode</Th><Th className="text-right">Subscribers</Th><Th className="text-right">Frames</Th><Th className="text-right">TX dropped</Th>
-            {hasActions && <Th></Th>}
-          </Tr>
-        </Thead>
-        <Tbody>
-          {(data ?? []).map((i) => (
-            <Tr key={i.interfaceId}>
-              <Td className="font-mono text-gray-800">{i.agentName}/{i.interfaceName}</Td>
-              <Td>{i.mode === 'unknown' ? <span className="text-gray-400">—</span> : <Badge variant="secondary">{i.mode === 'fd' ? 'CAN FD' : 'classic'}</Badge>}</Td>
-              <Td className="text-right tabular-nums">{i.subscriberCount}</Td>
-              <Td className="text-right tabular-nums">{i.framesReceived.toLocaleString()}</Td>
-              <Td className="text-right tabular-nums">{i.txDropped.toLocaleString()}</Td>
-              {hasActions && (
-                <Td>
-                  <div className="flex justify-end gap-2">
-                    {allowConfig && i.agentName !== GROUP_AGENT && (
-                      <Button variant="outline" size="sm" onClick={() => setConfiguring(i)}>Configure…</Button>
-                    )}
-                    {allowAcl && <Button variant="outline" size="sm" onClick={() => setGranting(i)}>Grant</Button>}
-                  </div>
-                </Td>
-              )}
-            </Tr>
-          ))}
-          {data && data.length === 0 && (
-            <Tr className="hover:bg-transparent"><Td className="text-gray-500" colSpan={hasActions ? 6 : 5}>None.</Td></Tr>
-          )}
-        </Tbody>
-      </Table>
+      <DataTable
+        rows={data}
+        columns={COLUMNS}
+        rowKey={(i) => i.interfaceId}
+        searchLabel="Search agent or interface"
+        actions={!allowConfig && !allowAcl ? undefined : (i) => (
+          <>
+            {allowConfig && i.agentName !== GROUP_AGENT && (
+              <Button variant="outline" size="sm" onClick={() => setConfiguring(i)}>Configure…</Button>
+            )}
+            {allowAcl && <Button variant="outline" size="sm" onClick={() => setGranting(i)}>Grant</Button>}
+          </>
+        )}
+      />
 
       {configuring && (
         <ConfigureDialog

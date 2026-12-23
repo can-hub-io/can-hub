@@ -1,9 +1,9 @@
-import { api, type TelemetryFrame, type TransactionRow } from '../api'
+import { api, type InterfaceRate, type TelemetryFrame, type TransactionRow } from '../api'
 import { usePolling, useTelemetry } from '../hooks'
 import { formatBytes, formatUptime, peerId } from '../lib'
 import { Badge } from './ui/badge'
 import { Card } from './ui/card'
-import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
+import { DataTable, type Column } from './ui/data-table'
 import { PollError } from './ui/poll-error'
 
 function LiveDot({ connected }: { connected: boolean }) {
@@ -28,6 +28,32 @@ function interfacesLabel(groupCount: number): string {
   if (groupCount === 0) return 'Interfaces'
   return `Interfaces · ${groupCount} bridge group${groupCount === 1 ? '' : 's'}`
 }
+
+const INTERFACE_COLUMNS: Column<InterfaceRate>[] = [
+  {
+    header: 'Interface',
+    render: (row) => <span className="font-mono text-gray-800">{row.agentName}/{row.interfaceName}</span>,
+    sort: (row) => `${row.agentName}/${row.interfaceName}`,
+  },
+  { header: 'Frames', render: (row) => row.framesReceived.toLocaleString(), sort: (row) => row.framesReceived, num: true },
+  { header: 'Frames /s', render: (row) => row.framesPerS.toFixed(1), sort: (row) => row.framesPerS, num: true },
+]
+
+const TRANSACTION_COLUMNS: Column<TransactionRow>[] = [
+  { header: 'Interface', render: (row) => <span className="font-mono text-gray-800">{row.interface}</span>, sort: (row) => row.interface },
+  { header: 'Client', render: (row) => <span className="font-mono text-gray-800">{clientOf(row)}</span>, sort: clientOf },
+  { header: 'State', render: (row) => <Badge variant={row.state === 'active' ? 'success' : 'warning'}>{row.state}</Badge>, sort: (row) => row.state },
+  { header: 'Lease', render: (row) => (row.exclusive ? 'yes' : 'no'), sort: (row) => (row.exclusive ? 'yes' : 'no') },
+  { header: 'Steps', render: (row) => row.completedSteps.toLocaleString(), sort: (row) => row.completedSteps, num: true },
+  { header: 'In flight', render: (row) => formatBytes(row.bytesInFlight), sort: (row) => row.bytesInFlight, num: true },
+  { header: 'Age', render: (row) => formatUptime(Math.floor(row.ageMs / 1000)), sort: (row) => row.ageMs, num: true },
+  {
+    header: 'Last progress',
+    render: (row) => (row.progressAgeMs == null ? '—' : `${(row.progressAgeMs / 1000).toFixed(1)} s ago`),
+    sort: (row) => row.progressAgeMs,
+    num: true,
+  },
+]
 
 export function Dashboard() {
   const { frame, connected } = useTelemetry()
@@ -70,29 +96,12 @@ export function Dashboard() {
 
       <div>
         <h2 className="mb-2 text-base font-semibold text-gray-900">Per-interface throughput</h2>
-        <Table>
-          <Thead>
-            <Tr className="hover:bg-transparent">
-              <Th>Interface</Th>
-              <Th className="text-right">Frames</Th>
-              <Th className="text-right">Frames /s</Th>
-            </Tr>
-          </Thead>
-          <Tbody>
-            {(frame?.interfaces ?? []).map((row) => (
-              <Tr key={row.interfaceId}>
-                <Td className="font-mono text-gray-800">{row.agentName}/{row.interfaceName}</Td>
-                <Td className="text-right tabular-nums">{row.framesReceived.toLocaleString()}</Td>
-                <Td className="text-right tabular-nums">{row.framesPerS.toFixed(1)}</Td>
-              </Tr>
-            ))}
-            {!frame && (
-              <Tr className="hover:bg-transparent">
-                <Td className="text-gray-500" colSpan={3}>Waiting for telemetry…</Td>
-              </Tr>
-            )}
-          </Tbody>
-        </Table>
+        <DataTable
+          rows={frame?.interfaces ?? null}
+          columns={INTERFACE_COLUMNS}
+          rowKey={(row) => row.interfaceId}
+          loadingText="Waiting for telemetry…"
+        />
       </div>
     </div>
   )
@@ -106,7 +115,6 @@ function Transactions({ frame, connected }: { frame: TelemetryFrame | null; conn
     ['Success', kpis?.successRatio == null ? '—' : `${(kpis.successRatio * 100).toFixed(1)} %`],
     ['Lease drops', kpis ? kpis.leaseDrops.toLocaleString() : '—'],
   ]
-  const rows = frame?.transactionsInFlight ?? []
 
   return (
     <div>
@@ -119,39 +127,13 @@ function Transactions({ frame, connected }: { frame: TelemetryFrame | null; conn
       </div>
 
       <h3 className="mb-2 mt-4 text-sm font-semibold text-gray-700">In flight</h3>
-      <Table>
-        <Thead>
-          <Tr className="hover:bg-transparent">
-            <Th>Interface</Th>
-            <Th>Client</Th>
-            <Th>State</Th>
-            <Th>Lease</Th>
-            <Th className="text-right">Steps</Th>
-            <Th className="text-right">In flight</Th>
-            <Th className="text-right">Age</Th>
-            <Th className="text-right">Last progress</Th>
-          </Tr>
-        </Thead>
-        <Tbody>
-          {rows.map((row) => (
-            <Tr key={`${row.interface}-${row.clientPeerId}`}>
-              <Td className="font-mono text-gray-800">{row.interface}</Td>
-              <Td className="font-mono text-gray-800">{clientOf(row)}</Td>
-              <Td><Badge variant={row.state === 'active' ? 'success' : 'warning'}>{row.state}</Badge></Td>
-              <Td>{row.exclusive ? 'yes' : 'no'}</Td>
-              <Td className="text-right tabular-nums">{row.completedSteps.toLocaleString()}</Td>
-              <Td className="text-right tabular-nums">{formatBytes(row.bytesInFlight)}</Td>
-              <Td className="text-right tabular-nums">{formatUptime(Math.floor(row.ageMs / 1000))}</Td>
-              <Td className="text-right tabular-nums">{row.progressAgeMs == null ? '—' : `${(row.progressAgeMs / 1000).toFixed(1)} s ago`}</Td>
-            </Tr>
-          ))}
-          {rows.length === 0 && (
-            <Tr className="hover:bg-transparent">
-              <Td className="text-gray-500" colSpan={8}>{frame ? 'No transactions in flight' : 'Waiting for telemetry…'}</Td>
-            </Tr>
-          )}
-        </Tbody>
-      </Table>
+      <DataTable
+        rows={frame?.transactionsInFlight ?? null}
+        columns={TRANSACTION_COLUMNS}
+        rowKey={(row) => `${row.interface}-${row.clientPeerId}`}
+        loadingText="Waiting for telemetry…"
+        emptyText="No transactions in flight"
+      />
     </div>
   )
 }

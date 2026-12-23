@@ -3,14 +3,14 @@ import { cn } from '../../lib/utils'
 
 export function Table({ children }: { children: ReactNode }) {
   return (
-    <div className="w-fit max-w-full overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-      <table className="w-auto min-w-full text-sm [&_td:last-child]:pl-6">{children}</table>
+    <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
+      <table className="w-full text-sm">{children}</table>
     </div>
   )
 }
 
 export function Thead({ children }: { children: ReactNode }) {
-  return <thead className="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">{children}</thead>
+  return <thead className="bg-gray-50 text-left text-xs font-semibold text-gray-600">{children}</thead>
 }
 
 export function Tbody({ children }: { children: ReactNode }) {

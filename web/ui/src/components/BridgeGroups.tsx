@@ -9,7 +9,7 @@ import { ConfirmButton } from './ui/confirm'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
 import { Input } from './ui/input'
 import { selectClass } from '../lib'
-import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
+import { DataTable, type Column } from './ui/data-table'
 import { PollError } from './ui/poll-error'
 
 const MEMBER_FILTERS_MAX = 8
@@ -19,6 +19,14 @@ const DIRECTION_LABELS: Record<MemberDirection, string> = {
   sends: 'only sends',
   receives: 'only receives',
 }
+
+const COLUMNS: Column<BridgeGroup>[] = [
+  { header: 'Group', render: (group) => <span className="font-medium">{group.name}</span>, sort: (group) => group.name },
+  { header: 'Members', render: (group) => <MemberBadges group={group} /> },
+  { header: 'Ids', render: (group) => <span className="font-mono text-xs">{textOf(group.filters)}</span> },
+  { header: 'Forwarded', render: (group) => group.forwarded.toLocaleString(), sort: (group) => group.forwarded, num: true },
+  { header: 'Dropped', render: (group) => group.dropped.toLocaleString(), sort: (group) => group.dropped, num: true },
+]
 
 export function BridgeGroups({ interfaces }: { interfaces: Interface[] | null }) {
   const { data, error, updatedAt, refresh } = usePolling(api.bridgeGroups)
@@ -57,55 +65,43 @@ export function BridgeGroups({ interfaces }: { interfaces: Interface[] | null })
         <Button type="submit" disabled={action.pending}>{action.pending ? 'Saving…' : 'Save group'}</Button>
       </form>
 
-      <Table>
-        <Thead>
-          <Tr className="hover:bg-transparent">
-            <Th>Group</Th><Th>Members</Th><Th>Ids</Th><Th>Forwarded</Th><Th>Dropped</Th><Th></Th>
-          </Tr>
-        </Thead>
-        <Tbody>
-          {(data ?? []).map((group) => (
-            <Tr key={group.name}>
-              <Td className="font-medium">{group.name}</Td>
-              <Td>
-                <div className="flex flex-wrap gap-1">
-                  {group.members.map((member) => (
-                    <Badge key={nameOf(member)} variant={member.online ? 'success' : 'warning'}>{nameOf(member)}</Badge>
-                  ))}
-                  {group.members.length === 0 && <span className="text-gray-500">none yet</span>}
-                </div>
-              </Td>
-              <Td className="font-mono text-xs">{textOf(group.filters)}</Td>
-              <Td>{group.forwarded}</Td>
-              <Td>{group.dropped}</Td>
-              <Td>
-                <div className="flex justify-end gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setEditing(group.name)}>Members…</Button>
-                  <ConfirmButton
-                    variant="outline"
-                    size="sm"
-                    disabled={action.pending}
-                    title="Delete this group?"
-                    description={`Its ${group.members.length} buses stop feeding each other.`}
-                    confirmLabel="Delete"
-                    destructive
-                    onConfirm={() => action.run(() => api.bridgeGroupDelete(group.name), 'Group deleted')}
-                  >
-                    Delete
-                  </ConfirmButton>
-                </div>
-              </Td>
-            </Tr>
-          ))}
-          {data && data.length === 0 && (
-            <Tr className="hover:bg-transparent"><Td className="text-gray-500" colSpan={6}>None.</Td></Tr>
-          )}
-        </Tbody>
-      </Table>
+      <DataTable
+        rows={data}
+        columns={COLUMNS}
+        rowKey={(group) => group.name}
+        actions={(group) => (
+          <>
+            <Button variant="outline" size="sm" onClick={() => setEditing(group.name)}>Members…</Button>
+            <ConfirmButton
+              variant="outline"
+              size="sm"
+              disabled={action.pending}
+              title="Delete this group?"
+              description={`Its ${group.members.length} buses stop feeding each other.`}
+              confirmLabel="Delete"
+              destructive
+              onConfirm={() => action.run(() => api.bridgeGroupDelete(group.name), 'Group deleted')}
+            >
+              Delete
+            </ConfirmButton>
+          </>
+        )}
+      />
       {edited && (
         <MembersDialog group={edited} interfaces={interfaces} onChanged={refresh} onClose={() => setEditing(null)} />
       )}
     </section>
+  )
+}
+
+function MemberBadges({ group }: { group: BridgeGroup }) {
+  if (group.members.length === 0) return <span className="text-gray-500">none yet</span>
+  return (
+    <div className="flex flex-wrap gap-1">
+      {group.members.map((member) => (
+        <Badge key={nameOf(member)} variant={member.online ? 'success' : 'warning'}>{nameOf(member)}</Badge>
+      ))}
+    </div>
   )
 }
 

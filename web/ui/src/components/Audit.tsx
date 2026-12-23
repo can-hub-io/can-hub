@@ -1,8 +1,8 @@
-import { api } from '../api'
+import { api, type AuditEntry } from '../api'
 import { usePolling } from '../hooks'
 import { Badge } from './ui/badge'
 import { PollError } from './ui/poll-error'
-import { Table, Tbody, Td, Th, Thead, Tr } from './ui/table'
+import { DataTable, type Column } from './ui/data-table'
 
 function statusVariant(status: number): 'success' | 'warning' | 'destructive' {
   if (status < 400) return 'success'
@@ -10,31 +10,38 @@ function statusVariant(status: number): 'success' | 'warning' | 'destructive' {
   return 'destructive'
 }
 
+const COLUMNS: Column<AuditEntry>[] = [
+  { header: 'When', render: (e) => <span className="text-gray-500">{new Date(e.at * 1000).toLocaleString()}</span>, sort: (e) => e.at },
+  { header: 'Actor', render: (e) => <span className="font-medium text-gray-900">{e.actor}</span>, sort: (e) => e.actor },
+  { header: 'Action', render: (e) => <span className="font-mono text-xs">{e.action}</span>, sort: (e) => e.action },
+  {
+    header: 'Target',
+    render: (e) => <span className="font-mono text-xs">{e.target}</span>,
+    sort: (e) => e.target,
+    className: 'whitespace-normal break-all',
+  },
+  {
+    header: 'Status',
+    render: (e) => <Badge variant={statusVariant(e.status)}>{e.status}</Badge>,
+    sort: (e) => e.status,
+    search: (e) => String(e.status),
+    num: true,
+  },
+]
+
 export function Audit() {
   const { data, error, updatedAt } = usePolling(api.listAudit, 5000)
-  if (!data) return error ? <PollError error={error} updatedAt={updatedAt} /> : <p className="text-gray-500">Loading…</p>
-  if (data.length === 0) return <p className="text-gray-500">No audited actions yet.</p>
+  if (!data && error) return <PollError error={error} updatedAt={updatedAt} />
   return (
     <div className="space-y-3">
       <PollError error={error} updatedAt={updatedAt} />
-      <Table>
-        <Thead>
-          <Tr className="hover:bg-transparent">
-            <Th>When</Th><Th>Actor</Th><Th>Action</Th><Th>Target</Th><Th className="text-right">Status</Th>
-          </Tr>
-        </Thead>
-        <Tbody>
-          {data.map((entry, index) => (
-            <Tr key={index}>
-              <Td className="whitespace-nowrap text-gray-500">{new Date(entry.at * 1000).toLocaleString()}</Td>
-              <Td className="font-medium text-gray-900">{entry.actor}</Td>
-              <Td className="font-mono text-xs">{entry.action}</Td>
-              <Td className="whitespace-normal break-all font-mono text-xs">{entry.target}</Td>
-              <Td className="text-right"><Badge variant={statusVariant(entry.status)}>{entry.status}</Badge></Td>
-            </Tr>
-          ))}
-        </Tbody>
-      </Table>
+      <DataTable
+        rows={data}
+        columns={COLUMNS}
+        rowKey={(_, index) => index}
+        searchLabel="Search actor, action or target"
+        emptyText="No audited actions yet."
+      />
     </div>
   )
 }
