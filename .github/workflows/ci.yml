@@ -292,7 +292,7 @@ jobs:
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft*.list 2>/dev/null || true
           sudo apt-get update
-          sudo apt-get install -y ninja-build ccache "linux-modules-extra-$(uname -r)"
+          sudo apt-get install -y ninja-build ccache
       - name: load the virtual can driver
         run: sudo modprobe vcan
       - uses: dtolnay/rust-toolchain@stable
