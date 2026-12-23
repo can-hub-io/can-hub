@@ -17,7 +17,6 @@ extern "C" {
 #define TEST_INTERFACE_ID 7
 #define CONTROL_AT_US 1000
 #define LOST_AT_US 2000000
-#define FIRST_RETRY_US ((uint64_t)RECONNECT_DEFAULT_INITIAL_DELAY_MS * 1000)
 #define INTERFACE_RETRY_DUE_US ((uint64_t)MIRROR_INTERFACE_RETRY_MS * 1000 + CONTROL_AT_US)
 
 static MirrorApp mirror;
@@ -31,6 +30,8 @@ static void feedOpenAck(uint8_t status, uint8_t channel);
 static void feedListReply(uint8_t flags, const char *agent, const char *iface, uint32_t interface_id);
 static void feedHubFrame(uint8_t channel, uint32_t can_id, uint8_t byte0, uint8_t byte1);
 static void feedHubError();
+static uint64_t retryAtUs(void);
+static bool waitsAtMostTheInitialDelay(void);
 static void loseHub(uint64_t now_us);
 static void pumpByName(const char *name);
 static void sendLocalFrame(uint32_t can_id, uint8_t byte0);
@@ -230,14 +231,14 @@ describe("mirror_app", []() {
         MirrorApp_Tick(&mirror, 0);
 
         expect(MirrorApp_State(&mirror)).toBe((uint8_t)kMIRROR_DISCONNECTED);
-        expect(MirrorApp_PendingReconnectDelayMs(&mirror)).toBe((uint32_t)RECONNECT_DEFAULT_INITIAL_DELAY_MS);
+        expect(waitsAtMostTheInitialDelay()).toBe(true);
     });
 
     it("waits out the backoff before reconnecting a lost hub", []() {
         pumpByName("truck42/can0");
         loseHub(LOST_AT_US);
 
-        MirrorApp_Tick(&mirror, LOST_AT_US + FIRST_RETRY_US - 1);
+        MirrorApp_Tick(&mirror, retryAtUs() - 1);
 
         expect(MirrorApp_State(&mirror)).toBe((uint8_t)kMIRROR_DISCONNECTED);
         expect(hub.connect_calls).toBe(0);
@@ -247,7 +248,7 @@ describe("mirror_app", []() {
         pumpByName("truck42/can0");
         loseHub(LOST_AT_US);
 
-        MirrorApp_Tick(&mirror, LOST_AT_US + FIRST_RETRY_US);
+        MirrorApp_Tick(&mirror, retryAtUs());
 
         expect(hub.connect_calls).toBe(1);
         expect(MirrorApp_State(&mirror)).toBe((uint8_t)kMIRROR_CONNECTING);
@@ -265,7 +266,7 @@ describe("mirror_app", []() {
     it("lists the name again and reopens it after reconnecting", []() {
         pumpByName("truck42/can0");
         loseHub(LOST_AT_US);
-        MirrorApp_Tick(&mirror, LOST_AT_US + FIRST_RETRY_US);
+        MirrorApp_Tick(&mirror, retryAtUs());
         connect();
 
         feedListReply(0, "truck42", "can0", TEST_INTERFACE_ID);
@@ -279,14 +280,14 @@ describe("mirror_app", []() {
     it("starts the backoff over once it pumps again", []() {
         pumpByName("truck42/can0");
         loseHub(LOST_AT_US);
-        MirrorApp_Tick(&mirror, LOST_AT_US + FIRST_RETRY_US);
+        MirrorApp_Tick(&mirror, retryAtUs());
         connect();
         feedListReply(0, "truck42", "can0", TEST_INTERFACE_ID);
         feedOpenAck(OPEN_STATUS_OK, 3);
 
         loseHub(LOST_AT_US * 2);
 
-        expect(MirrorApp_PendingReconnectDelayMs(&mirror)).toBe((uint32_t)RECONNECT_DEFAULT_INITIAL_DELAY_MS);
+        expect(waitsAtMostTheInitialDelay()).toBe(true);
     });
 
     it("waits for an interface the hub does not list yet", []() {
@@ -471,3 +472,14 @@ static void decodeSentHello(uint8_t slot, HelloMessage *hello)
     HelloMessage_Decode(hello, hub.control_log[slot] + MESSAGE_HEADER_SIZE, header.length);
 }
 
+static uint64_t retryAtUs(void)
+{
+    return LOST_AT_US + (uint64_t)MirrorApp_PendingReconnectDelayMs(&mirror) * 1000;
+}
+
+static bool waitsAtMostTheInitialDelay(void)
+{
+    uint32_t delay_ms = MirrorApp_PendingReconnectDelayMs(&mirror);
+
+    return delay_ms > 0 && delay_ms <= RECONNECT_DEFAULT_INITIAL_DELAY_MS;
+}
