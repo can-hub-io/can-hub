@@ -280,7 +280,8 @@ jobs:
   # Skipped elsewhere: too slow to gate every pull request.
   e2e:
     if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'chore/bump-')
-    runs-on: ubuntu-latest
+    # Matches the bench image, whose glibc runs the binaries built here.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
