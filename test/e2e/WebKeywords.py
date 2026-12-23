@@ -11,7 +11,7 @@ OpenAPI schemas, so the suite reads like:
 
 from robot.api.deco import keyword, library
 
-from lib import CanHubWeb, RestClient, SchemaValidator
+from lib import CanHubWeb, LiveView, RestClient, SchemaValidator
 
 GROUP_AGENT_NAME = "group"
 
@@ -124,6 +124,24 @@ class WebKeywords:
         return self._rest(target).post(
             "/api/auth/password", {"currentPassword": current, "newPassword": new}
         )
+
+    @keyword("Open Live View Of ${agent}/${interface} On ${web}")
+    def open_live_view(self, agent, interface, web, filters="") -> LiveView:
+        return LiveView.open(self._rest(web), agent, interface, filters)
+
+    @keyword("Close Live View ${view}")
+    def close_live_view(self, view: LiveView):
+        view.close()
+
+    @keyword("First ${frame_count} Frames From ${view}")
+    def first_frames_from(self, frame_count, view: LiveView, timeout=5.0):
+        frames = []
+        for batch in view.batches(float(timeout)):
+            self._validator().validate("LiveBatch", batch)
+            frames += batch["frames"]
+            if len(frames) >= int(frame_count):
+                return frames
+        raise AssertionError(f"expected {frame_count} frames within {timeout}s, got {frames}")
 
     @keyword("Status Of ${result} Should Be")
     def status_should_be(self, result, code):

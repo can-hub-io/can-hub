@@ -40,6 +40,10 @@ impl HubSessions {
         HubSessions { socket_path: socket_path.into(), idle: Mutex::new(Vec::new()) }
     }
 
+    pub fn socket_path(&self) -> &str {
+        &self.socket_path
+    }
+
     /// Run `query` over an open session, connecting when none is idle. A
     /// session whose query failed is closed: a late reply would answer the
     /// next request. The query is never retried, it may have reached the hub.

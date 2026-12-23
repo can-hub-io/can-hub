@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  ArrowRightLeft, Cable, Cpu, DoorClosed, Fingerprint, LayoutDashboard, Lock, Menu, Plug, ScrollText, Share2,
+  Activity, ArrowRightLeft, Cable, Cpu, DoorClosed, Fingerprint, LayoutDashboard, Lock, Menu, Plug, ScrollText, Share2,
   Users as UsersIcon, type LucideIcon,
 } from 'lucide-react'
 import { api, PERMISSION, setUnauthorizedHandler, type AuthState } from './api'
@@ -17,12 +17,13 @@ import { Clients } from './components/Clients'
 import { Dashboard } from './components/Dashboard'
 import { HubConnection } from './components/ui/hub-connection'
 import { Interfaces } from './components/Interfaces'
+import { Live } from './components/Live'
 import { Peers } from './components/Peers'
 import { Pending } from './components/Pending'
 import { Pins } from './components/Pins'
 import { Users } from './components/Users'
 
-type Tab = 'dashboard' | 'peers' | 'agents' | 'clients' | 'interfaces' | 'pins' | 'pending' | 'acls' | 'bridges' | 'users' | 'audit'
+type Tab = 'dashboard' | 'peers' | 'agents' | 'clients' | 'interfaces' | 'live' | 'pins' | 'pending' | 'acls' | 'bridges' | 'users' | 'audit'
 
 interface NavEntry {
   id: Tab
@@ -38,6 +39,7 @@ const NAV: NavEntry[] = [
   { id: 'agents', label: 'Agents', icon: Cpu, permission: PERMISSION.viewsRead, section: 'Monitor' },
   { id: 'clients', label: 'Clients', icon: Plug, permission: PERMISSION.viewsRead, section: 'Monitor' },
   { id: 'interfaces', label: 'Interfaces', icon: Cable, permission: PERMISSION.viewsRead, section: 'Monitor' },
+  { id: 'live', label: 'Live', icon: Activity, permission: PERMISSION.framesRead, section: 'Monitor' },
   { id: 'bridges', label: 'Bridges', icon: ArrowRightLeft, permission: PERMISSION.bridgesManage, section: 'Monitor' },
   { id: 'pending', label: 'Pending', icon: DoorClosed, permission: PERMISSION.pinsManage, section: 'Access' },
   { id: 'pins', label: 'Pins', icon: Fingerprint, permission: PERMISSION.pinsManage, section: 'Access' },
@@ -132,6 +134,7 @@ function Console({ auth, onLogout }: { auth: AuthState; onLogout: () => void }) 
               {tab === 'agents' && <Agents permissions={auth.permissions} />}
               {tab === 'clients' && <Clients permissions={auth.permissions} />}
               {tab === 'interfaces' && <Interfaces permissions={auth.permissions} />}
+              {tab === 'live' && <Live />}
               {tab === 'pins' && <Pins />}
               {tab === 'pending' && <Pending permissions={auth.permissions} />}
               {tab === 'acls' && <Acls />}

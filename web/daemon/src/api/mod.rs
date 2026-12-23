@@ -15,6 +15,7 @@
 mod dtos;
 mod error;
 mod handlers;
+mod live_frames;
 mod middleware;
 mod names;
 
@@ -29,7 +30,7 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, delete, get, post, put};
 use axum::{Json, Router};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, Semaphore};
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 
@@ -52,6 +53,8 @@ pub use error::ApiError;
 pub struct AppState {
     pub hub: Arc<HubSessions>,
     pub telemetry: broadcast::Sender<Arc<TelemetryFrame>>,
+    /// One permit per open live view: each holds a hub peer slot of its own.
+    pub live_views: Arc<Semaphore>,
     pub auth: Arc<Mutex<AuthStore>>,
     pub login_limiter: Arc<Mutex<LoginLimiter>>,
     pub secure_cookies: bool,
@@ -88,6 +91,10 @@ pub fn router(state: AppState, assets_dir: Option<PathBuf>) -> Router {
         .route("/api/interfaces", get(handlers::interfaces))
         .route("/api/interfaces/{agent}/{interface}/settings", get(handlers::interface_settings))
         .route("/api/telemetry/ws", get(handlers::telemetry_ws)));
+
+    let frames_read = guarded(&state, Some(Permission::FramesRead), Router::new()
+        .route("/api/frames/buses", get(live_frames::buses))
+        .route("/api/frames/ws", get(live_frames::frames_ws)));
 
     let peers_kick = guarded(&state, Some(Permission::PeersKick), Router::new()
         .route("/api/peers/{id}/kick", post(handlers::kick_peer))
@@ -129,6 +136,7 @@ pub fn router(state: AppState, assets_dir: Option<PathBuf>) -> Router {
     let mut router = public
         .merge(authenticated)
         .merge(views)
+        .merge(frames_read)
         .merge(peers_kick)
         .merge(interfaces_config)
         .merge(pins_manage)
