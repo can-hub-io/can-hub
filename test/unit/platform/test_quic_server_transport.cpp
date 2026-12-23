@@ -35,6 +35,12 @@ extern "C" {
 #define POLL_SLICE_MS 10
 #define CONDITION_TIMEOUT_US 3000000
 #define POLLED_FDS 4
+#define LOG_PATH STATE_DIRECTORY "/log"
+#define LOG_FILE_MODE 0644
+#define LOG_LINE_SIZE 512
+#define OVERFLOW_WARNING "the kernel is dropping QUIC packets"
+#define FLOOD_PACKETS 20000
+#define FLOOD_ROUNDS 3
 
 typedef struct {
     uint32_t connected;
@@ -60,6 +66,7 @@ static bool client_open;
 static uint32_t first_peer_id;
 static uint32_t second_peer_id;
 static bool sent;
+static uint32_t overflow_warnings;
 
 static void startServer(void);
 static void stopAll(void);
@@ -83,6 +90,9 @@ static void hubSendsListReply(void);
 static void clientDisconnects(void);
 static void hubClosesPeer(void);
 static void reconnectAfterHubClose(void);
+static void floodServerWhileLogging(uint32_t rounds);
+static void sendFlood(void);
+static uint32_t countLogLines(const char *text);
 static void encodeMessage(uint8_t type, uint8_t *message);
 static void onClientConnected(void *context);
 static void onClientDisconnected(void *context, uint64_t now_us);
@@ -161,6 +171,13 @@ describe("QuicServerTransport", []() {
         expect(recorded.connected).toBe((uint32_t)2);
         expect(second_peer_id != first_peer_id).toBe(true);
         expect(sent).toBe(false);
+    });
+
+    it("counts the packets the kernel dropped and warns only the first time", []() {
+        floodServerWhileLogging(FLOOD_ROUNDS);
+
+        expect(QuicServerTransport_ReceiveOverflows(&server) > 0).toBe(true);
+        expect(overflow_warnings).toBe((uint32_t)1);
     });
 });
 
@@ -382,6 +399,57 @@ static void reconnectAfterHubClose(void)
     second_peer_id = recorded.last_peer_id;
     encodeMessage(kMESSAGE_TYPE_LIST_REPLY, message);
     sent = server_port->send_control(server_port->context, first_peer_id, message, sizeof(message));
+}
+
+static void floodServerWhileLogging(uint32_t rounds)
+{
+    int32_t original_stderr = dup(STDERR_FILENO);
+    int32_t log_fd = open(LOG_PATH, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, LOG_FILE_MODE);
+    uint32_t i;
+
+    dup2(log_fd, STDERR_FILENO);
+    for(i=0; i<rounds; i++) {
+        sendFlood();
+        QuicServerTransport_OnUdpReadable(&server);
+    }
+    dup2(original_stderr, STDERR_FILENO);
+    close(original_stderr);
+    close(log_fd);
+
+    overflow_warnings = countLogLines(OVERFLOW_WARNING);
+}
+
+static void sendFlood(void)
+{
+    int32_t sender = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in address;
+    uint8_t junk = 0;
+    uint32_t i;
+
+    memset(&address, 0, sizeof(address));
+    address.sin_family = AF_INET;
+    address.sin_port = htons(listenPort());
+    inet_pton(AF_INET, LOOPBACK, &address.sin_addr);
+    for(i=0; i<FLOOD_PACKETS; i++) {
+        sendto(sender, &junk, sizeof(junk), 0, (struct sockaddr *)&address, sizeof(address));
+    }
+    close(sender);
+}
+
+static uint32_t countLogLines(const char *text)
+{
+    FILE *log = fopen(LOG_PATH, "r");
+    char line[LOG_LINE_SIZE];
+    uint32_t count = 0;
+
+    while (fgets(line, sizeof(line), log) != NULL) {
+        if (strstr(line, text) != NULL) {
+            count++;
+        }
+    }
+    fclose(log);
+
+    return count;
 }
 
 static void encodeMessage(uint8_t type, uint8_t *message)
