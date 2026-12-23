@@ -335,6 +335,13 @@ add_unit_test(test_quic_datagram_backlog
         ${ROOT_SRC_DIR}/platform/linux/quic/quic_datagram_backlog.c
 )
 
+add_unit_test(test_capture_time
+    SOURCES
+        platform/test_capture_time.cpp
+        ${ROOT_SRC_DIR}/platform/linux/clock/clock.c
+        ${ROOT_SRC_DIR}/platform/linux/socketcan/capture_time.c
+)
+
 add_unit_test(test_message_framer
     SOURCES
         platform/test_message_framer.cpp

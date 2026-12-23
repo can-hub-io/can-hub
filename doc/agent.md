@@ -16,8 +16,8 @@ agent.
 
 ## What it does
 
-- Captures every frame on the exported buses (with capture timestamps) and
-  ships it to the hub; injects frames the hub forwards from authorized
+- Captures every frame on the exported buses, stamped with the time the kernel
+  received it, and ships it to the hub; injects frames the hub forwards from authorized
   clients.
 - Injected frames are confirmed by their **bus echo**: subscribers see an
   injection only once it actually reached the wire, in real bus order. If
