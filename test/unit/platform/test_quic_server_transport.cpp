@@ -41,6 +41,9 @@ extern "C" {
 #define OVERFLOW_WARNING "the kernel is dropping QUIC packets"
 #define FLOOD_PACKETS 20000
 #define FLOOD_ROUNDS 3
+#define BURST_FRAMES 10
+#define ANSWER_PACKETS_MAX 3
+#define PACKET_BUFFER_SIZE 2048
 
 typedef struct {
     uint32_t connected;
@@ -67,6 +70,7 @@ static uint32_t first_peer_id;
 static uint32_t second_peer_id;
 static bool sent;
 static uint32_t overflow_warnings;
+static uint32_t answer_packets;
 
 static void startServer(void);
 static void stopAll(void);
@@ -86,6 +90,10 @@ static bool clientLostHub(void);
 static bool serverAnnouncedTwice(void);
 static void clientSends(uint8_t type);
 static void clientSendsFrame(void);
+static void hubAnswersABurst(void);
+static void drainBothSides(void);
+static uint32_t takeClientPackets(void);
+static bool answerFrame(void *context, uint32_t peer_id, const uint8_t *data, size_t size);
 static void hubSendsListReply(void);
 static void clientDisconnects(void);
 static void hubClosesPeer(void);
@@ -134,6 +142,16 @@ describe("QuicServerTransport", []() {
         clientSendsFrame();
 
         expect(recorded.frames).toBe((uint32_t)1);
+    });
+
+    it("answers a burst of packets together, not one by one", []() {
+        connectClient();
+
+        hubAnswersABurst();
+
+        expect(recorded.frames).toBe((uint32_t)BURST_FRAMES);
+        expect(answer_packets > 0).toBe(true);
+        expect(answer_packets <= ANSWER_PACKETS_MAX).toBe(true);
     });
 
     it("answers the client on the control stream it opened", []() {
@@ -365,6 +383,52 @@ static void clientSendsFrame(void)
     encodeMessage(kMESSAGE_TYPE_FRAME, message);
     client_port->send_frame(client_port->context, FRAME_CHANNEL, message, sizeof(message));
     pumpUntil(serverHeardFrame);
+}
+
+static void hubAnswersABurst(void)
+{
+    uint8_t message[MESSAGE_SIZE];
+    uint32_t i;
+
+    drainBothSides();
+    server.events.on_peer_frame = answerFrame;
+    encodeMessage(kMESSAGE_TYPE_FRAME, message);
+    for(i=0; i<BURST_FRAMES; i++) {
+        client_port->send_frame(client_port->context, FRAME_CHANNEL, message, sizeof(message));
+    }
+    QuicServerTransport_OnUdpReadable(&server);
+    answer_packets = takeClientPackets();
+}
+
+static void drainBothSides(void)
+{
+    struct pollfd sockets[] = {
+        { QuicServerTransport_UdpFd(&server), POLLIN, 0 },
+        { QuicClientTransport_UdpFd(&client), POLLIN, 0 },
+    };
+
+    while (poll(sockets, 2, POLL_SLICE_MS) > 0) {
+        serviceReadyFds();
+    }
+}
+
+static uint32_t takeClientPackets(void)
+{
+    uint8_t packet[PACKET_BUFFER_SIZE];
+    uint32_t packets = 0;
+
+    while (recv(QuicClientTransport_UdpFd(&client), packet, sizeof(packet), MSG_DONTWAIT) > 0) {
+        packets++;
+    }
+
+    return packets;
+}
+
+static bool answerFrame(void *context, uint32_t peer_id, const uint8_t *data, size_t size)
+{
+    (void)context;
+    recorded.frames++;
+    return server_port->send_frame(server_port->context, peer_id, FRAME_CHANNEL, data, size);
 }
 
 static void hubSendsListReply(void)
