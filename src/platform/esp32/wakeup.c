@@ -29,7 +29,7 @@ int32_t Wakeup_Fd(void)
     return event_fd;
 }
 
-void Wakeup_SignalFromInterrupt(void)
+void Wakeup_Signal(void)
 {
     const uint64_t increment = 1;
 

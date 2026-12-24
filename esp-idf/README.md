@@ -10,6 +10,20 @@ tried on a board yet.
 | ESP32-S3 | 1, classic CAN | runs in QEMU |
 | ESP32-C5 | 2, classic CAN and CAN FD | builds, never run |
 
+## Wiring
+
+The chip has the CAN controller but not the transceiver, so each bus needs one
+with 3.3 V logic, rated for CAN FD if the bus uses it:
+
+| Chip | Transceiver | Example default |
+|---|---|---|
+| CAN TX GPIO | TXD | GPIO 4 |
+| CAN RX GPIO | RXD | GPIO 5 |
+| GND | GND | |
+
+CANH and CANL go to the bus, which needs 120 ohms at each of its two ends and
+nowhere else.
+
 Do not connect a classic controller to a bus that carries CAN FD frames: it
 takes them for errors and disturbs the bus.
 
@@ -33,6 +47,10 @@ openssl x509 -in /var/lib/can-hub/hub.crt -outform der | sha256sum
 The agent prints its own fingerprint when it starts. A hub that only takes known
 peers needs it: `can-hub-cli pins add <agent> <fingerprint>`.
 
+The private key behind that fingerprint is stored in NVS, in the clear unless the
+firmware turns on NVS or flash encryption: whoever can read the flash can take the
+agent's identity.
+
 ## In your firmware
 
 Add `components` to `EXTRA_COMPONENT_DIRS`, require `can_hub_agent`, and see
@@ -45,6 +63,9 @@ transfers over a slow network, not the delay of single frames.
 
 The agent waits on lwIP's `select`, which is as fine as the FreeRTOS tick: set
 `CONFIG_FREERTOS_HZ=1000`.
+
+Frames are timestamped with the system clock, which is the firmware's to set. The
+example does it over NTP; until the first answer, timestamps count from 1970.
 
 ## Configuring a bus
 
@@ -62,10 +83,12 @@ link. It refuses raw bit timing, `triple-sampling`, `berr-reporting`,
 After a bus-off the bus restarts by itself in 100 ms; `restart-ms` changes that, and
 0 leaves it off until the link is set up again.
 
-## Missing
+## Limits
 
-- Clock synchronisation: timestamps count from 1970 unless your firmware sets it
-- The lookup of a hub given by name blocks the agent's task
+- One agent per chip, with as many buses as the chip has CAN controllers
+- One transaction at a time for the whole agent
+- QUIC over IPv4 only
+- Hub, name and buses are fixed when the firmware is built
 
 ## QEMU
 

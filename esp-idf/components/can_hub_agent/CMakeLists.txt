@@ -3,7 +3,7 @@
 # src/platform/esp32. Third-party sources are fetched at the versions pinned in
 # cmake/, like in every other build.
 set(ROOT "${CMAKE_CURRENT_LIST_DIR}/../../..")
-set(COMPONENT_REQUIREMENTS esp_driver_gpio esp_driver_twai esp_hw_support esp_timer log lwip nvs_flash soc vfs)
+set(COMPONENT_REQUIREMENTS esp_driver_gpio esp_driver_twai esp_hw_support esp_netif esp_timer log lwip nvs_flash soc vfs)
 
 # ESP-IDF first reads every component in script mode, only for its requirements.
 if(CMAKE_BUILD_EARLY_EXPANSION)

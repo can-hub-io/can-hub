@@ -19,7 +19,6 @@
 #define MICROSECONDS_PER_MILLISECOND 1000
 #define NANOSECONDS_PER_MICROSECOND 1000
 #define TICK_PERIOD_US 100000
-#define NO_SOCKET_WAIT_US 1000
 #define FINGERPRINT_LENGTH (TLS_IDENTITY_FINGERPRINT_HEX_SIZE - 1)
 
 static AgentApp app;
@@ -36,7 +35,7 @@ static bool loadIdentity(const char *agent_name);
 static bool openTransport(const CanHubAgentConfig *config);
 static void fillRegistration(const CanHubAgentConfig *config);
 static void waitForWork(uint32_t wait_ms);
-static uint64_t waitUs(uint32_t wait_ms, int32_t udp_fd);
+static uint64_t waitUs(uint32_t wait_ms);
 static uint64_t boundedBy(uint64_t wait_us, uint64_t now_us, uint64_t wake_us);
 
 /* ---------- public ---------- */
@@ -146,7 +145,7 @@ static void waitForWork(uint32_t wait_ms)
     struct timeval wait;
     int32_t udp_fd = QuicClientTransport_UdpFd(&transport);
     int32_t highest_fd = Wakeup_Fd();
-    uint64_t wait_us = waitUs(wait_ms, udp_fd);
+    uint64_t wait_us = waitUs(wait_ms);
     fd_set readable;
 
     FD_ZERO(&readable);
@@ -160,12 +159,12 @@ static void waitForWork(uint32_t wait_ms)
     select(highest_fd + 1, &readable, NULL, NULL, &wait);
 }
 
-static uint64_t waitUs(uint32_t wait_ms, int32_t udp_fd)
+static uint64_t waitUs(uint32_t wait_ms)
 {
     uint64_t now_us = Clock_MonotonicUs();
     uint64_t wait_us = (uint64_t)wait_ms * MICROSECONDS_PER_MILLISECOND;
 
-    wait_us = boundedBy(wait_us, now_us, now_us + (udp_fd >= 0 ? TICK_PERIOD_US : NO_SOCKET_WAIT_US));
+    wait_us = boundedBy(wait_us, now_us, now_us + TICK_PERIOD_US);
     wait_us = boundedBy(wait_us, now_us, AgentApp_NextWakeUs(&app));
     wait_us = boundedBy(wait_us, now_us, TwaiAdapter_NextWakeUs());
 

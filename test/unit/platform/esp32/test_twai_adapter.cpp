@@ -199,7 +199,7 @@ describe("TWAI adapter", []() {
     });
 });
 
-extern "C" void Wakeup_SignalFromInterrupt(void)
+extern "C" void Wakeup_Signal(void)
 {
     wakeups++;
 }
