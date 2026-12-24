@@ -300,6 +300,23 @@ describe("broker transactions", []() {
             expect(transport.frame_peers[0]).toBe((uint32_t)AGENT_PEER);
         });
 
+        it("aborts the transaction when steps on the control stream do not fit the agent's stream", []() {
+            TxnStatusMessage status;
+            int32_t abort_index;
+
+            transport.full_peer = AGENT_PEER;
+
+            stepsFromClientControl(CLIENT_PEER, client_channel);
+            status = lastStatusTo(CLIENT_PEER);
+            abort_index = lastControlIndex(AGENT_PEER, kMESSAGE_TYPE_TXN_ABORT);
+
+            expect(transport.frame_count).toBe(0);
+            expect(abort_index >= 0).toBe(true);
+            expect(status.state).toBe((uint8_t)kTXN_STATE_ABORTED);
+            expect(status.reason).toBe((uint8_t)kTXN_REASON_OVERRUN);
+            expect(TransactionTable_ForAgent(&broker.transactions, AGENT_PEER) == NULL).toBe(true);
+        });
+
         it("relays progress to the client on its channel", []() {
             int32_t index;
             TxnProgressMessage progress;

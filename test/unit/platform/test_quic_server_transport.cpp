@@ -44,12 +44,18 @@ extern "C" {
 #define BURST_FRAMES 10
 #define ANSWER_PACKETS_MAX 3
 #define PACKET_BUFFER_SIZE 2048
+#define CLIENT_FRAMES_MAX 8
+#define BEFORE_CLOSING 1
+#define WHILE_CLOSING 2
+#define WHILE_CLOSING_AGAIN 3
 
 typedef struct {
     uint32_t connected;
     uint32_t disconnected;
     uint32_t controls;
     uint8_t last_control_type;
+    uint32_t frames;
+    uint8_t frame_payloads[CLIENT_FRAMES_MAX];
 } ClientEvents;
 
 static QuicServerTransport server;
@@ -71,6 +77,9 @@ static uint32_t second_peer_id;
 static bool sent;
 static uint32_t overflow_warnings;
 static uint32_t answer_packets;
+static bool channel_reliable;
+static bool frame_fits;
+static uint32_t expected_frames;
 
 static void startServer(void);
 static void stopAll(void);
@@ -93,6 +102,11 @@ static void clientSendsFrame(void);
 static void hubAnswersABurst(void);
 static void drainBothSides(void);
 static uint32_t takeClientPackets(void);
+static void openReliableChannel(void);
+static void closeChannelAndReopen(void);
+static void hubSendsFrame(uint8_t payload);
+static void clientTakesFrames(uint32_t frames);
+static bool clientHeardFrames(void);
 static bool answerFrame(void *context, uint32_t peer_id, const uint8_t *data, size_t size);
 static void hubSendsListReply(void);
 static void clientDisconnects(void);
@@ -191,6 +205,54 @@ describe("QuicServerTransport", []() {
         expect(recorded.connected).toBe((uint32_t)2);
         expect(second_peer_id != first_peer_id).toBe(true);
         expect(sent).toBe(false);
+    });
+
+    it("keeps what is sent on a channel reopened while its previous stream closes", []() {
+        connectClient();
+        openReliableChannel();
+
+        hubSendsFrame(BEFORE_CLOSING);
+        closeChannelAndReopen();
+        channel_reliable = server_port->channel_reliable(server_port->context, first_peer_id, FRAME_CHANNEL);
+        frame_fits = server_port->frame_fits(server_port->context, first_peer_id, FRAME_CHANNEL, MESSAGE_SIZE);
+        hubSendsFrame(WHILE_CLOSING);
+        clientTakesFrames(2);
+
+        expect(channel_reliable).toBe(true);
+        expect(frame_fits).toBe(true);
+        expect(sent).toBe(true);
+        expect(client_events.frames).toBe((uint32_t)2);
+        expect(client_events.frame_payloads[0]).toBe((uint8_t)BEFORE_CLOSING);
+        expect(client_events.frame_payloads[1]).toBe((uint8_t)WHILE_CLOSING);
+    });
+
+    it("keeps the order when a channel closes and reopens again before its previous stream closes", []() {
+        connectClient();
+        openReliableChannel();
+
+        hubSendsFrame(BEFORE_CLOSING);
+        closeChannelAndReopen();
+        hubSendsFrame(WHILE_CLOSING);
+        closeChannelAndReopen();
+        hubSendsFrame(WHILE_CLOSING_AGAIN);
+        clientTakesFrames(3);
+
+        expect(client_events.frames).toBe((uint32_t)3);
+        expect(client_events.frame_payloads[1]).toBe((uint8_t)WHILE_CLOSING);
+        expect(client_events.frame_payloads[2]).toBe((uint8_t)WHILE_CLOSING_AGAIN);
+    });
+
+    it("sends what a reopening channel holds even if it closes before its stream opens", []() {
+        connectClient();
+        openReliableChannel();
+
+        closeChannelAndReopen();
+        hubSendsFrame(WHILE_CLOSING);
+        server_port->set_channel_mode(server_port->context, first_peer_id, FRAME_CHANNEL, false);
+        clientTakesFrames(1);
+
+        expect(client_events.frames).toBe((uint32_t)1);
+        expect(client_events.frame_payloads[0]).toBe((uint8_t)WHILE_CLOSING);
     });
 
     it("counts the packets the kernel dropped and warns only the first time", []() {
@@ -424,6 +486,37 @@ static uint32_t takeClientPackets(void)
     return packets;
 }
 
+static void openReliableChannel(void)
+{
+    server_port->set_channel_mode(server_port->context, first_peer_id, FRAME_CHANNEL, true);
+}
+
+static void closeChannelAndReopen(void)
+{
+    server_port->set_channel_mode(server_port->context, first_peer_id, FRAME_CHANNEL, false);
+    openReliableChannel();
+}
+
+static void hubSendsFrame(uint8_t payload)
+{
+    uint8_t message[MESSAGE_SIZE];
+
+    encodeMessage(kMESSAGE_TYPE_FRAME, message);
+    message[MESSAGE_HEADER_SIZE] = payload;
+    sent = server_port->send_frame(server_port->context, first_peer_id, FRAME_CHANNEL, message, sizeof(message));
+}
+
+static void clientTakesFrames(uint32_t frames)
+{
+    expected_frames = frames;
+    pumpUntil(clientHeardFrames);
+}
+
+static bool clientHeardFrames(void)
+{
+    return client_events.frames >= expected_frames;
+}
+
 static bool answerFrame(void *context, uint32_t peer_id, const uint8_t *data, size_t size)
 {
     (void)context;
@@ -567,7 +660,11 @@ static void onClientControl(void *context, const uint8_t *data, size_t size, uin
 
 static void onClientFrame(void *context, const uint8_t *data, size_t size)
 {
-    (void)context;
-    (void)data;
+    ClientEvents *events = (ClientEvents *)context;
+
     (void)size;
+    if (events->frames < CLIENT_FRAMES_MAX) {
+        events->frame_payloads[events->frames] = data[MESSAGE_HEADER_SIZE];
+    }
+    events->frames++;
 }

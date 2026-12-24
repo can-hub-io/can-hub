@@ -95,6 +95,7 @@ static void onStreamFinished(void *context, int64_t stream_id);
 static void onStreamClosed(void *context, int64_t stream_id);
 static bool openReliableChannel(QuicServerPeer *peer, uint8_t channel);
 static void closeReliableChannel(QuicServerPeer *peer, uint8_t channel);
+static bool deferReopen(QuicServerPeer *peer, uint8_t channel);
 static void reopenClosedChannels(QuicServerPeer *peer);
 static bool receiveControlData(QuicServerPeer *peer, const uint8_t *data, size_t size);
 static void rejectOversizedControl(QuicServerPeer *peer);
@@ -322,9 +323,6 @@ static bool portSendFrame(void *context, uint32_t peer_id, uint8_t channel, cons
     }
 
     reliable = QuicReliableStreams_FindByChannel(&peer->reliable_streams, channel);
-    if (reliable == NULL && QuicReliableStreams_AwaitsReopen(&peer->reliable_streams, channel)) {
-        return false;
-    }
     if (reliable == NULL) {
         return stageDatagram(self, peer, data, size);
     }
@@ -350,7 +348,7 @@ static bool portFrameFits(void *context, uint32_t peer_id, uint8_t channel, size
 
     reliable = QuicReliableStreams_FindByChannel(&peer->reliable_streams, channel);
     if (reliable == NULL) {
-        return !QuicReliableStreams_AwaitsReopen(&peer->reliable_streams, channel);
+        return true;
     }
 
     return QuicControlChannel_CanQueue(&reliable->stream, size);
@@ -380,11 +378,8 @@ static bool portChannelReliable(void *context, uint32_t peer_id, uint8_t channel
     if (peer == NULL) {
         return false;
     }
-    if (QuicReliableStreams_FindByChannel(&peer->reliable_streams, channel) != NULL) {
-        return true;
-    }
 
-    return QuicReliableStreams_AwaitsReopen(&peer->reliable_streams, channel);
+    return QuicReliableStreams_FindByChannel(&peer->reliable_streams, channel) != NULL;
 }
 
 static bool openReliableChannel(QuicServerPeer *peer, uint8_t channel)
@@ -392,9 +387,8 @@ static bool openReliableChannel(QuicServerPeer *peer, uint8_t channel)
     if (QuicReliableStreams_FindByChannel(&peer->reliable_streams, channel) != NULL) {
         return true;
     }
-    if (QuicReliableStreams_DeferReopen(&peer->reliable_streams, channel)) {
-        LOG_INFO("peer %u reliable channel %u reopens once its previous stream closes", peer->peer_id, channel);
-        return true;
+    if (QuicReliableStreams_IsClosing(&peer->reliable_streams, channel)) {
+        return deferReopen(peer, channel);
     }
     if (QuicReliableStreams_Open(&peer->reliable_streams, &peer->connection, channel) == NULL) {
         LOG_WARN("peer %u reliable channel %u refused: no reliable stream left (peer allows %u more)", peer->peer_id, channel, (uint32_t)QuicConnection_StreamsLeft(&peer->connection));
@@ -406,18 +400,31 @@ static bool openReliableChannel(QuicServerPeer *peer, uint8_t channel)
     return true;
 }
 
+static bool deferReopen(QuicServerPeer *peer, uint8_t channel)
+{
+    if (QuicReliableStreams_DeferReopen(&peer->reliable_streams, channel) == NULL) {
+        LOG_WARN("peer %u reliable channel %u refused: out of memory", peer->peer_id, channel);
+        return false;
+    }
+
+    LOG_INFO("peer %u reliable channel %u reopens once its previous stream closes", peer->peer_id, channel);
+
+    return true;
+}
+
 static void reopenClosedChannels(QuicServerPeer *peer)
 {
-    uint8_t channel;
+    QuicReliableStream *reliable = QuicReliableStreams_OpenWaiting(&peer->reliable_streams, &peer->connection);
 
-    while (QuicReliableStreams_TakeReopenable(&peer->reliable_streams, &channel)) {
-        openReliableChannel(peer, channel);
+    while (reliable != NULL) {
+        LOG_INFO("peer %u reliable channel %u opened", peer->peer_id, reliable->channel);
+        reliable = QuicReliableStreams_OpenWaiting(&peer->reliable_streams, &peer->connection);
     }
 }
 
 static void closeReliableChannel(QuicServerPeer *peer, uint8_t channel)
 {
-    if (QuicReliableStreams_Close(&peer->reliable_streams, channel) == NULL) {
+    if (!QuicReliableStreams_Close(&peer->reliable_streams, channel)) {
         return;
     }
 

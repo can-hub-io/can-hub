@@ -42,6 +42,7 @@ size_t QuicControlChannel_PendingTx(const QuicControlChannel *self, const uint8_
 void QuicControlChannel_MarkSent(QuicControlChannel *self, size_t size);
 void QuicControlChannel_MarkAcked(QuicControlChannel *self, uint64_t acked_end_offset);
 void QuicControlChannel_RequestFinish(QuicControlChannel *self);
+void QuicControlChannel_CancelFinish(QuicControlChannel *self);
 bool QuicControlChannel_FinishDue(const QuicControlChannel *self);
 void QuicControlChannel_MarkFinishSent(QuicControlChannel *self);
 size_t QuicControlChannel_QueueRx(QuicControlChannel *self, const uint8_t *data, size_t size);

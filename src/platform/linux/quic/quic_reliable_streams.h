@@ -19,6 +19,11 @@
  * empty QUIC stream is invisible until data flows). The peer adopts the
  * incoming stream and reads that first byte to bind it to its channel; from
  * there the stream is bidirectional and lossless from byte zero.
+ *
+ * A channel reopened while its previous stream is still closing must wait for
+ * it: the peer tells streams apart by channel. DeferReopen gives the channel a
+ * waiting stream at once, behind the closing one, so what is sent meanwhile is
+ * kept and goes out when OpenWaiting gives it a QUIC stream.
  */
 
 #define QUIC_RELIABLE_STREAMS_MAX 32
@@ -38,8 +43,9 @@
  * before it blocks. Sized >= INITIAL_MAX_STREAM_DATA so nothing is ever dropped. */
 #define QUIC_RELIABLE_RX_BUFFER_SIZE (64 * 1024)
 
-typedef struct {
+typedef struct tquic_reliable_stream_s {
     QuicControlChannel stream;
+    struct tquic_reliable_stream_s *successor;
     uint8_t *tx_storage;
     uint8_t *rx_storage;
     uint8_t channel;
@@ -50,8 +56,6 @@ typedef struct {
 
 typedef struct {
     QuicReliableStream *streams[QUIC_RELIABLE_STREAMS_MAX];
-    uint8_t reopen_channels[QUIC_RELIABLE_STREAMS_MAX];
-    uint8_t reopen_count;
 } QuicReliableStreamSet;
 
 /* Returns false when the downstream cannot accept the frame right now; the
@@ -64,10 +68,10 @@ QuicReliableStream *QuicReliableStreams_FindByChannel(QuicReliableStreamSet *sel
 QuicReliableStream *QuicReliableStreams_FindById(QuicReliableStreamSet *self, int64_t stream_id);
 QuicReliableStream *QuicReliableStreams_Open(QuicReliableStreamSet *self, QuicConnection *connection, uint8_t channel);
 QuicReliableStream *QuicReliableStreams_Adopt(QuicReliableStreamSet *self, int64_t stream_id);
-QuicReliableStream *QuicReliableStreams_Close(QuicReliableStreamSet *self, uint8_t channel);
-bool QuicReliableStreams_DeferReopen(QuicReliableStreamSet *self, uint8_t channel);
-bool QuicReliableStreams_AwaitsReopen(const QuicReliableStreamSet *self, uint8_t channel);
-bool QuicReliableStreams_TakeReopenable(QuicReliableStreamSet *self, uint8_t *channel);
+bool QuicReliableStreams_Close(QuicReliableStreamSet *self, uint8_t channel);
+bool QuicReliableStreams_IsClosing(const QuicReliableStreamSet *self, uint8_t channel);
+QuicReliableStream *QuicReliableStreams_DeferReopen(QuicReliableStreamSet *self, uint8_t channel);
+QuicReliableStream *QuicReliableStreams_OpenWaiting(QuicReliableStreamSet *self, QuicConnection *connection);
 void QuicReliableStreams_Finish(QuicReliableStreamSet *self, int64_t stream_id);
 void QuicReliableStreams_Release(QuicReliableStreamSet *self, int64_t stream_id);
 void QuicReliableStreams_Receive(

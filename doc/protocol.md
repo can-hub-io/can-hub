@@ -841,11 +841,12 @@ channel id is freed as usual.
 
 If a client opens the interface reliable again while the agent's old stream is
 still closing, the hub opens the new stream only once the old one is closed, so
-the agent's frames on both never interleave. Until then the agent leg takes no
-client frames (they wait on the client's stream). Reliability starts once the
-agent has the stream: frames the agent sends before that, on the first opening
-or a reopening, travel as datagrams like any lossy frame, and one of them may
-arrive after the first frames of the stream.
+the agent's frames on both never interleave. Until then the hub keeps what
+clients send on that channel, up to a stream buffer (64 KiB), and sends it first
+on the new stream; beyond that the leg is full as above. Reliability starts once
+the agent has the stream: frames the agent sends before that, on the first
+opening or a reopening, travel as datagrams like any lossy frame, and one of
+them may arrive after the first frames of the stream.
 
 **TCP / TLS fallback.** The fallback transports have no useful multistream: the
 whole connection is already one reliable, ordered byte stream shared by both
@@ -1046,15 +1047,17 @@ ring aborts the transaction (reason overrun). The hub lowers the window it
 relays to what it can hold towards the agent (48 KiB of records), so a client
 that keeps to it never fills the hub's stream to the agent, whatever transport
 the client uses; over QUIC the hub also stops reading the client's stream while
-the agent's is full. Client libraries keep the steps
-not yet sent locally and send them as credit returns, so an application may hand
-over a whole firmware image at once. The agent sends TXN_PROGRESS once the bytes
-released since the previous one reach a quarter of the window, or 10 ms after
-the first byte released since the previous one, so the pipe stays full without
-one message per step, and at least once a second while the transaction is
-active (the heartbeat, capability bit 3). Credit is explicit rather than left to
-the transport because over TCP/TLS the agent cannot stop reading the connection
-without stalling the control stream; over QUIC, stream flow control backs it up.
+the agent's is full, and over the other transports, which it cannot pause, it
+aborts a transaction that fills the stream anyway (reason overrun). Client
+libraries keep the steps not yet sent locally and send them as credit returns,
+so an application may hand over a whole firmware image at once. The agent sends
+TXN_PROGRESS once the bytes released since the previous one reach a quarter of
+the window, or 10 ms after the first byte released since the previous one, so
+the pipe stays full without one message per step, and at least once a second
+while the transaction is active (the heartbeat, capability bit 3). Credit is
+explicit rather than left to the transport because over TCP/TLS the agent cannot
+stop reading the connection without stalling the control stream; over QUIC,
+stream flow control backs it up.
 
 **Starvation.** If the ring stays empty while the transaction is incomplete for
 longer than TXN_BEGIN `idle_timeout_ms` (an agent default of 5 s when zero),

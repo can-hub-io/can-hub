@@ -119,6 +119,11 @@ void QuicControlChannel_RequestFinish(QuicControlChannel *self)
     self->finish_requested = true;
 }
 
+void QuicControlChannel_CancelFinish(QuicControlChannel *self)
+{
+    self->finish_requested = false;
+}
+
 bool QuicControlChannel_FinishDue(const QuicControlChannel *self)
 {
     return self->finish_requested && !self->finish_sent && self->tx_sent == self->tx_used;
