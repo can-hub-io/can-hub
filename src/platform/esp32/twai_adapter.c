@@ -41,6 +41,9 @@ typedef struct {
  * written, tx_written and tx_finished count them. The driver says nothing of
  * the frame a bus-off caught on its way out; the next one to finish frees its
  * slot too.
+ *
+ * received keeps TX_SLOTS places for echoes, and writeFrame counts the echoes
+ * still queued as taken slots, so a full queue only drops received frames.
  */
 typedef struct {
     twai_node_handle_t node;
@@ -48,6 +51,7 @@ typedef struct {
     TxSlot tx_slots[TX_SLOTS];
     uint32_t tx_written;
     atomic_uint_least32_t tx_finished;
+    atomic_uint_least32_t echoes_queued;
     int32_t tx_gpio;
     int32_t rx_gpio;
     InterfaceSettings settings;
@@ -70,17 +74,20 @@ static void stopNode(Bus *bus);
 static uint32_t reachableBitrate(uint32_t bitrate);
 static void restartAfterBusOff(Bus *bus, uint64_t now_us);
 static void drainBus(uint8_t interface_index, const CanEvents *events);
+static bool takeQueued(Bus *bus);
 static bool writeFrame(void *context, uint8_t interface_index, const FrameMessage *frame);
 static bool configure(void *context, uint8_t interface_index, const InterfaceSettings *requested, char *detail);
 static bool query(void *context, uint8_t interface_index, InterfaceSettings *effective);
 static uint32_t bitrateOf(void *context, uint8_t interface_index);
+static bool hasFreeSlot(Bus *bus);
 static bool busCarries(const Bus *bus, const FrameMessage *frame);
 static void fillSlot(TxSlot *slot, const FrameMessage *frame);
 static bool onReceived(twai_node_handle_t node, const twai_rx_done_event_data_t *event, void *context);
 static bool onTransmitted(twai_node_handle_t node, const twai_tx_done_event_data_t *event, void *context);
 static bool onStateChanged(twai_node_handle_t node, const twai_state_change_event_data_t *event, void *context);
 static void finishSlot(Bus *bus, const twai_frame_t *frame);
-static bool queueFromInterrupt(Bus *bus, const twai_frame_t *frame, uint8_t route_flags);
+static FrameMessage messageOf(const twai_frame_t *frame);
+static bool queueFromInterrupt(Bus *bus, const FrameMessage *message);
 
 static CanPort port = {
     .write_frame = writeFrame,
@@ -190,7 +197,7 @@ static bool openBus(Bus *bus, const CanHubAgentBus *settings, char *detail)
 
     bus->tx_gpio = settings->tx_gpio;
     bus->rx_gpio = settings->rx_gpio;
-    bus->received = xQueueCreate(RX_QUEUE_DEPTH, sizeof(FrameMessage));
+    bus->received = xQueueCreate(RX_QUEUE_DEPTH + TX_SLOTS, sizeof(FrameMessage));
     if (bus->received == NULL || !startNode(bus, &initial)) {
         BoundedString_Copy(detail, IFCONFIG_DETAIL_SIZE, "check its pins and bitrates");
         return false;
@@ -207,11 +214,15 @@ static void requestInitialSettings(const CanHubAgentBus *settings, InterfaceSett
     requested->bitrate = settings->bitrate;
     requested->restart_ms = DEFAULT_RESTART_MS;
     requested->link_up = true;
+    if (settings->listen_only) {
+        requested->ctrlmode_mask |= INTERFACE_CTRLMODE_LISTEN_ONLY;
+        requested->ctrlmode_flags |= INTERFACE_CTRLMODE_LISTEN_ONLY;
+    }
     if (settings->data_bitrate != 0) {
         requested->fields |= INTERFACE_FIELD_DATA_BITRATE;
         requested->data_bitrate = settings->data_bitrate;
-        requested->ctrlmode_mask = INTERFACE_CTRLMODE_FD;
-        requested->ctrlmode_flags = INTERFACE_CTRLMODE_FD;
+        requested->ctrlmode_mask |= INTERFACE_CTRLMODE_FD;
+        requested->ctrlmode_flags |= INTERFACE_CTRLMODE_FD;
     }
 }
 
@@ -313,12 +324,24 @@ static void drainBus(uint8_t interface_index, const CanEvents *events)
 {
     Bus *bus = &buses[interface_index];
 
-    while (bus->holds_frame || xQueueReceive(bus->received, &bus->held_frame, 0) == pdTRUE) {
+    while (bus->holds_frame || takeQueued(bus)) {
         bus->holds_frame = !events->on_frame(events->context, interface_index, &bus->held_frame);
         if (bus->holds_frame) {
             return;
         }
     }
+}
+
+static bool takeQueued(Bus *bus)
+{
+    if (xQueueReceive(bus->received, &bus->held_frame, 0) != pdTRUE) {
+        return false;
+    }
+    if (bus->held_frame.route_flags & FRAME_ROUTE_FLAG_ECHO) {
+        atomic_fetch_sub(&bus->echoes_queued, 1);
+    }
+
+    return true;
 }
 
 static bool writeFrame(void *context, uint8_t interface_index, const FrameMessage *frame)
@@ -332,7 +355,7 @@ static bool writeFrame(void *context, uint8_t interface_index, const FrameMessag
         return false;
     }
     bus = &buses[interface_index];
-    if (!busCarries(bus, frame) || bus->tx_written - atomic_load(&bus->tx_finished) >= TX_SLOTS) {
+    if (!busCarries(bus, frame) || !hasFreeSlot(bus)) {
         return false;
     }
 
@@ -402,9 +425,23 @@ static uint32_t bitrateOf(void *context, uint8_t interface_index)
     return interface_index < open_count ? buses[interface_index].settings.bitrate : 0;
 }
 
+/*
+ * Finished slots are read first: an interrupt in between then counts a frame
+ * twice, as a slot and as an echo, and never as neither.
+ */
+static bool hasFreeSlot(Bus *bus)
+{
+    uint32_t in_flight = bus->tx_written - atomic_load(&bus->tx_finished);
+
+    return in_flight + atomic_load(&bus->echoes_queued) < TX_SLOTS;
+}
+
 static bool busCarries(const Bus *bus, const FrameMessage *frame)
 {
     if (bus->node == NULL || !bus->settings.link_up) {
+        return false;
+    }
+    if (TwaiSettings_HasMode(&bus->settings, INTERFACE_CTRLMODE_LISTEN_ONLY)) {
         return false;
     }
     if (!FrameMessage_IsPayloadLengthValid(frame->payload_length, frame->frame_flags)) {
@@ -432,6 +469,8 @@ static bool onReceived(twai_node_handle_t node, const twai_rx_done_event_data_t 
 {
     uint8_t payload[FRAME_PAYLOAD_MAX_FD];
     twai_frame_t frame = { .buffer = payload, .buffer_len = sizeof(payload) };
+    FrameMessage message;
+    Bus *bus = context;
 
     (void)event;
 
@@ -439,19 +478,30 @@ static bool onReceived(twai_node_handle_t node, const twai_rx_done_event_data_t 
         return false;
     }
 
-    return queueFromInterrupt(context, &frame, 0);
+    if (uxQueueMessagesWaitingFromISR(bus->received) >= RX_QUEUE_DEPTH) {
+        atomic_fetch_add(&bus->frames_dropped, 1);
+        return false;
+    }
+    message = messageOf(&frame);
+
+    return queueFromInterrupt(bus, &message);
 }
 
 static bool onTransmitted(twai_node_handle_t node, const twai_tx_done_event_data_t *event, void *context)
 {
+    FrameMessage echo;
+    Bus *bus = context;
     bool woken = false;
 
     (void)node;
 
     if (event->is_tx_success) {
-        woken = queueFromInterrupt(context, event->done_tx_frame, FRAME_ROUTE_FLAG_ECHO);
+        echo = messageOf(event->done_tx_frame);
+        echo.route_flags = FRAME_ROUTE_FLAG_ECHO;
+        atomic_fetch_add(&bus->echoes_queued, 1);
+        woken = queueFromInterrupt(bus, &echo);
     }
-    finishSlot(context, event->done_tx_frame);
+    finishSlot(bus, event->done_tx_frame);
 
     return woken;
 }
@@ -487,17 +537,15 @@ static void finishSlot(Bus *bus, const twai_frame_t *frame)
     atomic_store(&bus->tx_finished, oldest + older + 1);
 }
 
-static bool queueFromInterrupt(Bus *bus, const twai_frame_t *frame, uint8_t route_flags)
+static FrameMessage messageOf(const twai_frame_t *frame)
 {
     FrameMessage message = { 0 };
-    BaseType_t woken = pdFALSE;
     uint16_t length = twaifd_dlc2len(frame->header.dlc);
 
     if (!frame->header.fdf && length > FRAME_PAYLOAD_MAX_CLASSIC) {
         length = FRAME_PAYLOAD_MAX_CLASSIC;
     }
 
-    message.route_flags = route_flags;
     message.can_id = frame->header.id;
     if (frame->header.ide) {
         message.can_id |= FRAME_CAN_ID_FLAG_EFF;
@@ -516,7 +564,15 @@ static bool queueFromInterrupt(Bus *bus, const twai_frame_t *frame, uint8_t rout
         memcpy(message.payload, frame->buffer, length);
     }
     message.timestamp_us = Clock_RealtimeUs();
-    if (xQueueSendFromISR(bus->received, &message, &woken) != pdTRUE) {
+
+    return message;
+}
+
+static bool queueFromInterrupt(Bus *bus, const FrameMessage *message)
+{
+    BaseType_t woken = pdFALSE;
+
+    if (xQueueSendFromISR(bus->received, message, &woken) != pdTRUE) {
         atomic_fetch_add(&bus->frames_dropped, 1);
     }
     Wakeup_Signal();

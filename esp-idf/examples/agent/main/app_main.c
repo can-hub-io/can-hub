@@ -18,6 +18,10 @@
 #define CONFIG_EXAMPLE_CAN_DATA_BITRATE 0
 #endif
 
+#ifndef CONFIG_EXAMPLE_CAN_LISTEN_ONLY
+#define CONFIG_EXAMPLE_CAN_LISTEN_ONLY false
+#endif
+
 static const char *const tag = "example";
 
 static const CanHubAgentBus buses[] = {
@@ -27,6 +31,7 @@ static const CanHubAgentBus buses[] = {
         .rx_gpio = CONFIG_EXAMPLE_CAN_RX_GPIO,
         .bitrate = CONFIG_EXAMPLE_CAN_BITRATE,
         .data_bitrate = CONFIG_EXAMPLE_CAN_DATA_BITRATE,
+        .listen_only = CONFIG_EXAMPLE_CAN_LISTEN_ONLY,
     },
 };
 

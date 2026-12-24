@@ -10,19 +10,23 @@ extern "C" {
 #include <vector>
 
 #define TX_SLOTS 16
+#define RX_QUEUE_DEPTH 64
 #define NOW_US 1000000
 #define DEFAULT_RESTART_US 100000
 
-static const CanHubAgentBus bus = { "can0", 4, 5, 500000, 2000000 };
+static const CanHubAgentBus bus = { "can0", 4, 5, 500000, 2000000, true };
 
 static std::vector<FrameMessage> delivered;
 static uint32_t wakeups;
+static bool opened_listening_only;
 static char detail[IFCONFIG_DETAIL_SIZE];
 
 static void resetBus();
 static InterfaceSettings initialSettings();
 static bool writeFrame(uint32_t can_id, uint8_t length = 1, uint8_t flags = 0);
 static uint32_t writeUntilRefused();
+static void receiveFrames(uint32_t count);
+static void finishFrames(uint32_t count);
 static void drain();
 static bool configure(const InterfaceSettings &requested);
 static InterfaceSettings effectiveSettings();
@@ -80,9 +84,34 @@ describe("TWAI adapter", []() {
 
             FakeTwai_FinishFrame(true);
 
+            drain();
+
             expect(written).toBe((uint32_t)TX_SLOTS);
             expect(writeFrame(0x300)).toBeTruthy();
             expect(writeFrame(0x301)).toBeFalsy();
+        });
+
+        it("keeps every echo when received frames fill the queue", []() {
+            uint32_t written = writeUntilRefused();
+            uint32_t dropped = TwaiAdapter_FramesDropped();
+
+            receiveFrames(RX_QUEUE_DEPTH + 10);
+            finishFrames(written);
+            drain();
+
+            expect(TwaiAdapter_FramesDropped() - dropped).toBe(10u);
+            expect(delivered.size()).toBe((size_t)RX_QUEUE_DEPTH + TX_SLOTS);
+            expect(delivered.back().route_flags).toBe(FRAME_ROUTE_FLAG_ECHO);
+        });
+
+        it("accepts no more frames while their echoes wait to be read", []() {
+            finishFrames(writeUntilRefused());
+
+            bool accepted = writeFrame(0x300);
+            drain();
+
+            expect(accepted).toBeFalsy();
+            expect(writeFrame(0x300)).toBeTruthy();
         });
     });
 
@@ -135,6 +164,7 @@ describe("TWAI adapter", []() {
             writeFrame(0x101);
 
             FakeTwai_FinishFrame(true);
+            drain();
 
             expect(writeUntilRefused()).toBe((uint32_t)TX_SLOTS);
         });
@@ -184,6 +214,16 @@ describe("TWAI adapter", []() {
             expect(writeFrame(0x100)).toBeTruthy();
         });
 
+        it("starts listening only when the firmware says so", []() {
+            expect(opened_listening_only).toBeTruthy();
+        });
+
+        it("sends nothing while listening only", []() {
+            configure(modeRequest(INTERFACE_CTRLMODE_LISTEN_ONLY));
+
+            expect(writeFrame(0x100)).toBeFalsy();
+        });
+
         it("sends once and listens only when asked to", []() {
             configure(modeRequest(INTERFACE_CTRLMODE_ONE_SHOT | INTERFACE_CTRLMODE_LISTEN_ONLY));
 
@@ -213,6 +253,7 @@ static void resetBus()
     if (!opened) {
         FakeTwai_Reset();
         opened = TwaiAdapter_Open(&bus, 1);
+        opened_listening_only = FakeTwai_Config()->flags.enable_listen_only;
     }
     configure(initialSettings());
     drain();
@@ -256,6 +297,28 @@ static uint32_t writeUntilRefused()
     }
 
     return written;
+}
+
+static void finishFrames(uint32_t count)
+{
+    uint32_t i;
+
+    for(i=0; i<count; i++) {
+        FakeTwai_FinishFrame(true);
+    }
+}
+
+static void receiveFrames(uint32_t count)
+{
+    twai_frame_t frame = {};
+    uint8_t payload[1] = {};
+    uint32_t i;
+
+    frame.header.id = 0x123;
+    frame.buffer = payload;
+    for(i=0; i<count; i++) {
+        FakeTwai_ReceiveFrame(&frame);
+    }
 }
 
 static void drain()

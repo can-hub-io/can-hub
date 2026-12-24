@@ -80,6 +80,10 @@ link. It refuses raw bit timing, `triple-sampling`, `berr-reporting`,
 - The bitrate shown is the one the clock can make; the sample point, the one asked
   for.
 
+A node with a wrong bitrate disturbs the bus. A bus declared with `listen_only`
+starts without sending or acknowledging anything; once its bitrate is known to be
+right, `can-hub-cli interface set esp32/can0 listen-only off` lets it send.
+
 After a bus-off the bus restarts by itself in 100 ms; `restart-ms` changes that, and
 0 leaves it off until the link is set up again.
 

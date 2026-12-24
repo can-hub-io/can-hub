@@ -29,6 +29,7 @@ typedef struct {
     int32_t rx_gpio;
     uint32_t bitrate;
     uint32_t data_bitrate; /* 0 for classic CAN; anything else needs a CAN FD controller */
+    bool listen_only; /* start without sending or acknowledging, until configured otherwise */
 } CanHubAgentBus;
 
 typedef struct {
