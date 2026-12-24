@@ -318,6 +318,15 @@ static bool startListeners(const char *unix_path, const char *certificate, const
     IdentityStorePort *identity_store;
     bool explicit_unix = unix_path != NULL;
 
+    if (!explicit_unix) {
+        unix_path = HUB_DEFAULT_UNIX_SOCKET_PATH;
+        mkdir(HUB_DEFAULT_UNIX_SOCKET_DIRECTORY, DEFAULT_UNIX_SOCKET_DIRECTORY_MODE);
+    }
+    if (TcpServerTransport_UnixSocketAnswers(unix_path)) {
+        LOG_ERROR("another hub is already running on %s", unix_path);
+        return false;
+    }
+
     mux_port.context = NULL;
     mux_port.send_control = muxSendControl;
     mux_port.send_frame = muxSendFrame;
@@ -383,10 +392,6 @@ static bool startListeners(const char *unix_path, const char *certificate, const
         }
     }
 
-    if (unix_path == NULL) {
-        unix_path = HUB_DEFAULT_UNIX_SOCKET_PATH;
-        mkdir(HUB_DEFAULT_UNIX_SOCKET_DIRECTORY, DEFAULT_UNIX_SOCKET_DIRECTORY_MODE);
-    }
     if (TcpServerTransport_InitUnix(&unix_transport, unix_path, DEFAULT_UNIX_SOCKET_MODE, UNIX_PEER_ID_BASE, &transport_events)) {
         unix_enabled = true;
     } else {

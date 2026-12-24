@@ -60,6 +60,7 @@ bool TcpServerTransport_InitUnix(
     uint32_t peer_id_base,
     const HubTransportEvents *events
 );
+bool TcpServerTransport_UnixSocketAnswers(const char *socket_path);
 HubTransportPort *TcpServerTransport_Port(TcpServerTransport *self);
 int32_t TcpServerTransport_ListenFd(const TcpServerTransport *self);
 int32_t TcpServerTransport_SlotFd(const TcpServerTransport *self, uint16_t slot);

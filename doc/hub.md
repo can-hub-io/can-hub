@@ -34,6 +34,9 @@ Rules:
   `can-hub --listen tls://7227 --listen quic://7227` runs without plain TCP.
 - A default listener that cannot start (e.g. the unix socket path is not
   writable) warns and is skipped; an explicitly requested one is fatal.
+- A second hub on the same unix socket refuses to start while the first one
+  answers there. To run two on one machine, give each its own
+  `--listen unix://<path>`, ports and `--state-dir`.
 - The admin role is accepted only on the unix socket; an admin HELLO over
   TCP or QUIC is disconnected. Filesystem permissions on the socket are the
   admin access control.

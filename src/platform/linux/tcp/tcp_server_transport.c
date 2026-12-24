@@ -3,6 +3,7 @@
 #include "platform/linux/tcp/tcp_server_transport.h"
 
 #include <assert.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,6 +34,7 @@ static bool portSetChannelMode(void *context, uint32_t peer_id, uint8_t channel,
 static bool portChannelReliable(void *context, uint32_t peer_id, uint8_t channel);
 static void portClosePeer(void *context, uint32_t peer_id);
 static void initTransportBase(TcpServerTransport *self, uint32_t peer_id_base, const HubTransportEvents *events);
+static bool buildUnixAddress(const char *socket_path, struct sockaddr_un *address);
 static bool flushPeer(TcpServerTransport *self, TcpServerPeer *peer);
 static void stagePeer(TcpServerTransport *self, TcpServerPeer *peer);
 static TcpServerPeer *findPeer(TcpServerTransport *self, uint32_t peer_id);
@@ -92,7 +94,7 @@ bool TcpServerTransport_InitUnix(
     initTransportBase(self, peer_id_base, events);
     self->local = true;
 
-    if (strlen(socket_path) >= sizeof(address.sun_path)) {
+    if (!buildUnixAddress(socket_path, &address)) {
         return false;
     }
 
@@ -101,9 +103,6 @@ bool TcpServerTransport_InitUnix(
         return false;
     }
 
-    memset(&address, 0, sizeof(address));
-    address.sun_family = AF_UNIX;
-    snprintf(address.sun_path, sizeof(address.sun_path), "%s", socket_path);
     unlink(socket_path);
     if (bind(self->listen_fd, (struct sockaddr *)&address, sizeof(address)) < 0) {
         return false;
@@ -113,6 +112,27 @@ bool TcpServerTransport_InitUnix(
     }
 
     return listen(self->listen_fd, LISTEN_BACKLOG) == 0;
+}
+
+bool TcpServerTransport_UnixSocketAnswers(const char *socket_path)
+{
+    struct sockaddr_un address;
+    int32_t socket_fd;
+    bool answers;
+
+    if (!buildUnixAddress(socket_path, &address)) {
+        return false;
+    }
+
+    socket_fd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (socket_fd < 0) {
+        return false;
+    }
+
+    answers = connect(socket_fd, (struct sockaddr *)&address, sizeof(address)) == 0 || errno == EAGAIN;
+    close(socket_fd);
+
+    return answers;
 }
 
 HubTransportPort *TcpServerTransport_Port(TcpServerTransport *self)
@@ -341,6 +361,19 @@ static void initTransportBase(TcpServerTransport *self, uint32_t peer_id_base, c
     for(slot=0; slot<TCP_SERVER_PEERS_MAX; slot++) {
         TcpChannel_Unbind(&self->peers[slot].channel);
     }
+}
+
+static bool buildUnixAddress(const char *socket_path, struct sockaddr_un *address)
+{
+    if (strlen(socket_path) >= sizeof(address->sun_path)) {
+        return false;
+    }
+
+    memset(address, 0, sizeof(*address));
+    address->sun_family = AF_UNIX;
+    snprintf(address->sun_path, sizeof(address->sun_path), "%s", socket_path);
+
+    return true;
 }
 
 static bool flushPeer(TcpServerTransport *self, TcpServerPeer *peer)
