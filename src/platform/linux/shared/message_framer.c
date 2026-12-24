@@ -6,14 +6,7 @@
 
 /* ---------- public ---------- */
 
-void MessageFramer_Reset(MessageFramer *self)
-{
-    self->buffer = self->inline_buffer;
-    self->capacity = MESSAGE_FRAMER_BUFFER_SIZE;
-    self->used = 0;
-}
-
-void MessageFramer_AdoptBuffer(MessageFramer *self, uint8_t *buffer, size_t capacity)
+void MessageFramer_Reset(MessageFramer *self, uint8_t *buffer, size_t capacity)
 {
     self->buffer = buffer;
     self->capacity = capacity;

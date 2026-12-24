@@ -19,7 +19,7 @@ static bool drainPlaintext(TlsChannel *self, const uint8_t *plaintext, size_t si
 void TlsChannel_Reset(TlsChannel *self)
 {
     memset(self, 0, sizeof(*self));
-    MessageFramer_Reset(&self->framer);
+    MessageFramer_Reset(&self->framer, self->framer_buffer, sizeof(self->framer_buffer));
     TlsPeerCertificate_Reset(&self->peer);
     ptls_buffer_init(&self->ciphertext, self->ciphertext_storage, sizeof(self->ciphertext_storage));
 }

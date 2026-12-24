@@ -15,13 +15,25 @@
  * address while in flight), RX reassembly of length-delimited protocol
  * messages. The TX side is a ring buffer: acked bytes are reclaimed by
  * advancing the head, never by moving the still-in-flight tail. Pure buffer
- * logic, no I/O. Shared by the control plane and the reliable data streams.
+ * logic, no I/O. Shared by the control plane and the reliable data streams,
+ * which bring buffers of their own size: QuicControlStorage for the first.
  */
+typedef struct {
+    uint8_t *tx;
+    size_t tx_capacity;
+    uint8_t *rx;
+    size_t rx_capacity;
+} QuicStreamBuffers;
+
+typedef struct {
+    uint8_t tx[QUIC_CONTROL_TX_BUFFER_SIZE];
+    uint8_t rx[MESSAGE_FRAMER_BUFFER_SIZE];
+} QuicControlStorage;
+
 typedef struct {
     int64_t stream_id;
     uint64_t tx_base_offset;
-    uint8_t tx_inline[QUIC_CONTROL_TX_BUFFER_SIZE];
-    uint8_t *tx_external;
+    uint8_t *tx_buffer;
     size_t tx_capacity;
     size_t tx_head;
     size_t tx_used;
@@ -31,9 +43,8 @@ typedef struct {
     MessageFramer framer;
 } QuicControlChannel;
 
-void QuicControlChannel_Reset(QuicControlChannel *self);
-void QuicControlChannel_AdoptBuffer(QuicControlChannel *self, uint8_t *buffer, size_t capacity);
-void QuicControlChannel_AdoptRxBuffer(QuicControlChannel *self, uint8_t *buffer, size_t capacity);
+QuicStreamBuffers QuicControlStorage_Buffers(QuicControlStorage *self);
+void QuicControlChannel_Reset(QuicControlChannel *self, QuicStreamBuffers buffers);
 bool QuicControlChannel_CanQueue(const QuicControlChannel *self, size_t size);
 size_t QuicControlChannel_RxPending(const QuicControlChannel *self);
 bool QuicControlChannel_RxOversized(const QuicControlChannel *self);

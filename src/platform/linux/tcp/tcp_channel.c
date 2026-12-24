@@ -14,14 +14,14 @@ void TcpChannel_Bind(TcpChannel *self, int32_t fd)
 {
     self->fd = fd;
     self->tx_used = 0;
-    MessageFramer_Reset(&self->framer);
+    MessageFramer_Reset(&self->framer, self->framer_buffer, sizeof(self->framer_buffer));
 }
 
 void TcpChannel_Unbind(TcpChannel *self)
 {
     self->fd = TCP_CHANNEL_NO_SOCKET;
     self->tx_used = 0;
-    MessageFramer_Reset(&self->framer);
+    MessageFramer_Reset(&self->framer, self->framer_buffer, sizeof(self->framer_buffer));
 }
 
 bool TcpChannel_IsBound(const TcpChannel *self)

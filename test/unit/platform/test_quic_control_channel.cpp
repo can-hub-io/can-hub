@@ -6,10 +6,11 @@ extern "C" {
 }
 
 static QuicControlChannel channel;
+static QuicControlStorage storage;
 
 describe("quic_control_channel", []() {
     beforeEach([]() {
-        QuicControlChannel_Reset(&channel);
+        QuicControlChannel_Reset(&channel, QuicControlStorage_Buffers(&storage));
     });
 
     it("retains queued tx bytes until acked", []() {
@@ -68,7 +69,7 @@ describe("quic_control_channel", []() {
         QuicControlChannel_QueueTx(&channel, second_chunk, sizeof(second_chunk));
         QuicControlChannel_MarkSent(&channel, 4);
 
-        in_flight = &channel.tx_inline[4];
+        in_flight = &storage.tx[4];
 
         QuicControlChannel_MarkAcked(&channel, 4);
         QuicControlChannel_QueueTx(&channel, third_chunk, sizeof(third_chunk));

@@ -69,7 +69,7 @@ bool QuicClientTransport_Init(
         self->security_config = *security_config;
     }
     QuicConnection_Bind(&self->connection, &connection_events);
-    QuicControlChannel_Reset(&self->control);
+    QuicControlChannel_Reset(&self->control, QuicControlStorage_Buffers(&self->control_storage));
     QuicDatagramBacklog_Init(&self->egress_backlog, self->egress_slots, QUIC_CLIENT_DATAGRAM_SLOTS);
     snprintf(self->server.host, QUIC_HOST_MAX, "%s", host);
     snprintf(self->server.port_text, QUIC_PORT_TEXT_MAX, "%s", port);
@@ -355,7 +355,7 @@ static void teardown(QuicClientTransport *self, bool notify)
 
     QuicClientSecurity_Free(&self->security);
     QuicConnection_Close(&self->connection);
-    QuicControlChannel_Reset(&self->control);
+    QuicControlChannel_Reset(&self->control, QuicControlStorage_Buffers(&self->control_storage));
     QuicReliableStreams_Reset(&self->reliable_streams);
     QuicDatagramBacklog_Reset(&self->egress_backlog);
     QuicUdpEndpoint_DisarmTimer(&self->udp);

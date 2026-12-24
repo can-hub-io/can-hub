@@ -9,6 +9,7 @@ extern "C" {
 }
 
 static MessageFramer framer;
+static uint8_t framer_buffer[MESSAGE_FRAMER_BUFFER_SIZE];
 static size_t drained_count;
 
 static size_t buildMessage(uint8_t *out, uint8_t payload_byte, uint16_t payload_length);
@@ -18,7 +19,7 @@ static void countMessage(void *context, const uint8_t *message, size_t size);
 
 describe("message_framer", []() {
     beforeEach([]() {
-        MessageFramer_Reset(&framer);
+        MessageFramer_Reset(&framer, framer_buffer, sizeof(framer_buffer));
         drained_count = 0;
     });
 
@@ -90,12 +91,12 @@ describe("message_framer", []() {
         expect(MessageFramer_IsOversized(&framer)).toBe(false);
     });
 
-    it("measures oversized against an adopted buffer", []() {
-        uint8_t adopted[64];
+    it("measures oversized against the buffer it was given", []() {
+        uint8_t small_buffer[64];
         uint8_t header_bytes[MESSAGE_HEADER_SIZE];
-        MessageHeader header = { kMESSAGE_TYPE_FRAME, 0, sizeof(adopted) };
+        MessageHeader header = { kMESSAGE_TYPE_FRAME, 0, sizeof(small_buffer) };
 
-        MessageFramer_AdoptBuffer(&framer, adopted, sizeof(adopted));
+        MessageFramer_Reset(&framer, small_buffer, sizeof(small_buffer));
         MessageHeader_Encode(&header, header_bytes, sizeof(header_bytes));
         MessageFramer_Push(&framer, header_bytes, sizeof(header_bytes));
 
