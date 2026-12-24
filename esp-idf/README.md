@@ -43,11 +43,27 @@ that task 32 KB of stack (21 KB used in QEMU).
 Buffer sizes are in menuconfig, under "can-hub agent buffers". They bound long
 transfers over a slow network, not the delay of single frames.
 
+The agent waits on lwIP's `select`, which is as fine as the FreeRTOS tick: set
+`CONFIG_FREERTOS_HZ=1000`.
+
+## Configuring a bus
+
+`can-hub-cli interface set esp32/can0 bitrate 250000` and clients with an `rwa`
+grant work as with a Linux agent. What this one takes: bitrate and sample point of
+both phases, `fd`, `listen-only`, `loopback`, `one-shot`, `restart-ms` and the
+link. It refuses raw bit timing, `triple-sampling`, `berr-reporting`,
+`txqueuelen` and `termination`.
+
+- The change lasts until the chip restarts, which goes back to the firmware's.
+- Frames still waiting to be sent are lost.
+- The bitrate shown is the one the clock can make; the sample point, the one asked
+  for.
+
+After a bus-off the bus restarts by itself in 100 ms; `restart-ms` changes that, and
+0 leaves it off until the link is set up again.
+
 ## Missing
 
-- Remote configuration of the bus (`can-hub-client configure`)
-- Recovery from bus-off
-- A CAN frame waking the agent: it looks at the bus every `wait_ms`
 - Clock synchronisation: timestamps count from 1970 unless your firmware sets it
 - The lookup of a hub given by name blocks the agent's task
 

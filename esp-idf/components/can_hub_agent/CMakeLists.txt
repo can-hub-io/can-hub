@@ -3,7 +3,7 @@
 # src/platform/esp32. Third-party sources are fetched at the versions pinned in
 # cmake/, like in every other build.
 set(ROOT "${CMAKE_CURRENT_LIST_DIR}/../../..")
-set(COMPONENT_REQUIREMENTS esp_driver_gpio esp_driver_twai esp_hw_support esp_timer log lwip nvs_flash soc)
+set(COMPONENT_REQUIREMENTS esp_driver_gpio esp_driver_twai esp_hw_support esp_timer log lwip nvs_flash soc vfs)
 
 # ESP-IDF first reads every component in script mode, only for its requirements.
 if(CMAKE_BUILD_EARLY_EXPANSION)
@@ -92,7 +92,9 @@ idf_component_register(
         "${ROOT}/src/platform/esp32/nvs_identity.c"
         "${ROOT}/src/platform/esp32/random_esp32.c"
         "${ROOT}/src/platform/esp32/twai_adapter.c"
+        "${ROOT}/src/platform/esp32/twai_settings.c"
         "${ROOT}/src/platform/esp32/udp_endpoint_lwip.c"
+        "${ROOT}/src/platform/esp32/wakeup.c"
         "${ROOT}/src/shared/bounded_string.c"
         "${ROOT}/src/shared/reconnect_backoff.c"
         "${ROOT}/src/platform/linux/shared/message_framer.c"

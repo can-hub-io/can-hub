@@ -8,14 +8,18 @@
 #include "platform/esp32/nvs_identity.h"
 #include "platform/esp32/twai_adapter.h"
 #include "platform/esp32/udp_timer.h"
+#include "platform/esp32/wakeup.h"
 #include "platform/linux/clock/clock.h"
 #include "platform/linux/quic/quic_client_transport.h"
 #include "platform/linux/shared/log.h"
 #include "platform/linux/shared/tls_identity.h"
 #include "shared/bounded_string.h"
 
-#define MILLISECONDS_PER_SECOND 1000
+#define MICROSECONDS_PER_SECOND 1000000
 #define MICROSECONDS_PER_MILLISECOND 1000
+#define NANOSECONDS_PER_MICROSECOND 1000
+#define TICK_PERIOD_US 100000
+#define NO_SOCKET_WAIT_US 1000
 #define FINGERPRINT_LENGTH (TLS_IDENTITY_FINGERPRINT_HEX_SIZE - 1)
 
 static AgentApp app;
@@ -31,7 +35,9 @@ static bool isConfigValid(const CanHubAgentConfig *config);
 static bool loadIdentity(const char *agent_name);
 static bool openTransport(const CanHubAgentConfig *config);
 static void fillRegistration(const CanHubAgentConfig *config);
-static void waitForNetwork(uint32_t wait_ms);
+static void waitForWork(uint32_t wait_ms);
+static uint64_t waitUs(uint32_t wait_ms, int32_t udp_fd);
+static uint64_t boundedBy(uint64_t wait_us, uint64_t now_us, uint64_t wake_us);
 
 /* ---------- public ---------- */
 
@@ -40,7 +46,7 @@ bool CanHubAgent_Start(const CanHubAgentConfig *config)
     if (started || !isConfigValid(config) || !loadIdentity(config->agent_name)) {
         return false;
     }
-    if (!TwaiAdapter_Open(config->buses, config->bus_count)) {
+    if (!Wakeup_Open() || !TwaiAdapter_Open(config->buses, config->bus_count)) {
         return false;
     }
     if (!openTransport(config)) {
@@ -61,11 +67,13 @@ void CanHubAgent_Poll(uint32_t wait_ms)
         return;
     }
 
-    waitForNetwork(wait_ms);
+    waitForWork(wait_ms);
+    Wakeup_Clear();
     QuicClientTransport_OnUdpReadable(&transport);
     if (UdpTimer_ExpiryNs() <= Clock_MonotonicNs()) {
         QuicClientTransport_OnTimer(&transport);
     }
+    TwaiAdapter_Tick(Clock_MonotonicUs());
     QuicClientTransport_Cork(&transport);
     TwaiAdapter_Drain(&can_events);
     QuicClientTransport_Uncork(&transport);
@@ -133,19 +141,45 @@ static void fillRegistration(const CanHubAgentConfig *config)
     registration.fd_interfaces = TwaiAdapter_FdInterfaces();
 }
 
-static void waitForNetwork(uint32_t wait_ms)
+static void waitForWork(uint32_t wait_ms)
 {
     struct timeval wait;
-    int32_t fd = QuicClientTransport_UdpFd(&transport);
+    int32_t udp_fd = QuicClientTransport_UdpFd(&transport);
+    int32_t highest_fd = Wakeup_Fd();
+    uint64_t wait_us = waitUs(wait_ms, udp_fd);
     fd_set readable;
 
-    if (fd < 0) {
-        return;
-    }
-
-    wait.tv_sec = wait_ms / MILLISECONDS_PER_SECOND;
-    wait.tv_usec = (wait_ms % MILLISECONDS_PER_SECOND) * MICROSECONDS_PER_MILLISECOND;
     FD_ZERO(&readable);
-    FD_SET(fd, &readable);
-    select(fd + 1, &readable, NULL, NULL, &wait);
+    FD_SET(Wakeup_Fd(), &readable);
+    if (udp_fd >= 0) {
+        FD_SET(udp_fd, &readable);
+        highest_fd = udp_fd > highest_fd ? udp_fd : highest_fd;
+    }
+    wait.tv_sec = wait_us / MICROSECONDS_PER_SECOND;
+    wait.tv_usec = wait_us % MICROSECONDS_PER_SECOND;
+    select(highest_fd + 1, &readable, NULL, NULL, &wait);
+}
+
+static uint64_t waitUs(uint32_t wait_ms, int32_t udp_fd)
+{
+    uint64_t now_us = Clock_MonotonicUs();
+    uint64_t wait_us = (uint64_t)wait_ms * MICROSECONDS_PER_MILLISECOND;
+
+    wait_us = boundedBy(wait_us, now_us, now_us + (udp_fd >= 0 ? TICK_PERIOD_US : NO_SOCKET_WAIT_US));
+    wait_us = boundedBy(wait_us, now_us, AgentApp_NextWakeUs(&app));
+    wait_us = boundedBy(wait_us, now_us, TwaiAdapter_NextWakeUs());
+
+    return boundedBy(wait_us, now_us, UdpTimer_ExpiryNs() / NANOSECONDS_PER_MICROSECOND);
+}
+
+static uint64_t boundedBy(uint64_t wait_us, uint64_t now_us, uint64_t wake_us)
+{
+    uint64_t remaining_us;
+
+    if (wake_us == 0) {
+        return wait_us;
+    }
+    remaining_us = wake_us > now_us ? wake_us - now_us : 0;
+
+    return remaining_us < wait_us ? remaining_us : wait_us;
 }

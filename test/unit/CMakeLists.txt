@@ -941,3 +941,28 @@ add_unit_test(test_socketcand_bridge
         ${ROOT_SRC_DIR}/shared/bounded_string.c
 )
 target_link_libraries(test_socketcand_bridge PRIVATE port_mocks)
+
+add_unit_test(test_twai_settings
+    SOURCES
+        platform/esp32/test_twai_settings.cpp
+        ${ROOT_SRC_DIR}/platform/esp32/twai_settings.c
+        ${ROOT_SRC_DIR}/shared/bounded_string.c
+)
+
+add_unit_test(test_twai_adapter
+    SOURCES
+        platform/esp32/test_twai_adapter.cpp
+        ${CMAKE_SOURCE_DIR}/mocks/esp_idf/fake_twai.c
+        ${ROOT_SRC_DIR}/platform/esp32/twai_adapter.c
+        ${ROOT_SRC_DIR}/platform/esp32/twai_settings.c
+        ${ROOT_SRC_DIR}/platform/linux/clock/clock.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/log.c
+        ${ROOT_SRC_DIR}/protocol/frame_message.c
+        ${ROOT_SRC_DIR}/protocol/message_header.c
+        ${ROOT_SRC_DIR}/protocol/wire.c
+        ${ROOT_SRC_DIR}/shared/bounded_string.c
+)
+target_include_directories(test_twai_adapter PRIVATE
+    ${CMAKE_SOURCE_DIR}/mocks/esp_idf
+    ${ROOT_SRC_DIR}/../esp-idf/components/can_hub_agent/include
+)
