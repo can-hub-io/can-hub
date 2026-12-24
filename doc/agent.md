@@ -6,7 +6,8 @@ inbound port on the device) and exports local SocketCAN interfaces.
 ```
 can-hub-agent --connect quic://<host>:<port>|tls://<host>:<port>|tcp://<host>:<port>
               --name <agent-name> [--state-dir <path>]
-              [--hub-fingerprint <hex>] [--pace-rate <bps>] <can-if> [...]
+              [--hub-fingerprint <hex>] [--pace-rate <bps>]
+              [--log-level error|warn|info|debug] <can-if> [...]
 can-hub-agent --show-identity [--state-dir <path>]
 ```
 
@@ -17,8 +18,8 @@ agent.
 ## What it does
 
 - Captures every frame on the exported buses, stamped with the time the kernel
-  received it, and ships it to the hub; injects frames the hub forwards from authorized
-  clients.
+  received it, and ships it to the hub; injects frames the hub forwards from
+  authorized clients.
 - Sends the frames of a bus only while something needs them: a client that has
   it open, or a bridge or group that takes frames from it. With nobody
   listening it only reports how many frames it saw, once a second.
@@ -58,8 +59,9 @@ public, safe to share; the private key never leaves the device. Use the same
 Registration rejections the agent logs:
 
 - *agent name pinned to a different fingerprint* — the hub knows this name
-  under another identity. Re-keyed device? `can-hub-cli pins delete <name>`
-  on the hub.
+  under another identity. Re-keyed device? Take its new fingerprint with
+  `can-hub-agent --show-identity` and run
+  `can-hub-cli pins replace <name> <fingerprint>` on the hub.
 - *unknown agent* — the hub runs `--require-known-peers` and this
   fingerprint is not enrolled. See
   [security](security.md#locking-down-agents-and-clients).

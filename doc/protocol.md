@@ -588,6 +588,14 @@ ADMIN_REJECTED_REPLY (total 8 + count * 264)
      +261 reserved u8[3]
 ```
 
+The hub remembers the last 16 identities it turned away, in memory, one entry
+per fingerprint and role. A retry bumps attempts instead of taking another
+entry; a new identity evicts the entry with the fewest attempts, the least
+recently seen among equals, so a device retrying on its backoff outlives a
+flood of one-shot certificates. An identity that is then admitted leaves the
+list. Peers without a fingerprint (plaintext, unix) are never listed.
+
+```
 ADMIN_BRIDGE_SET (total 424)
 @4   source agent_name char[128]
 @132 source interface_name char[16]
@@ -626,11 +634,13 @@ ADMIN_BRIDGE_LIST_REPLY (total 8 + count * 440)
      +420 reserved u32
      +424 forwarded u64 (frames injected into the destination)
      +432 dropped u64   (frames for a destination that was offline)
+```
 
 A route is keyed by its two endpoints; setting it again replaces its filters.
 Routes name interfaces, not ids, so they outlive the agents that serve them.
 The hub holds up to 64 and persists them in hub.db.
 
+```
 ADMIN_GROUP_SET (total 168)
 @4   name char[32]     (1-15 of A-Z a-z 0-9 . _ -; the group is also
                        the interface group/<name>)
@@ -655,8 +665,8 @@ ADMIN_GROUP_JOIN / ADMIN_GROUP_LEAVE (total 248)
 ADMIN_GROUP_*_REPLY (total 8)
 @4   status u8 (codes as in ADMIN_BRIDGE_SET_REPLY: 1 bad name, 2 no more
                 groups or the group already has 16 members, 3 could not be
-                stored, 4 no such group or member; joining a member again replaces its
-                direction and filters)
+                stored, 4 no such group or member; joining a member again
+                replaces its direction and filters)
 @5   reserved u8[3]
 
 ADMIN_GROUP_LIST (total 8)
@@ -667,7 +677,7 @@ ADMIN_GROUP_LIST_REPLY (total 8 + count * 3640)
 @4   count u8          (0-1 groups in this reply)
 @5   flags u8          (bit 0: more groups beyond offset + count)
 @6   reserved u16
-@8   entries, each 2616 bytes:
+@8   entries, each 3640 bytes:
      +0   name char[32]
      +32  filter_count u8
      +33  member_count u8 (0-16)
@@ -684,6 +694,7 @@ ADMIN_GROUP_LIST_REPLY (total 8 + count * 3640)
           +147 reserved u8
           +148 filters, 8 slots of 8 bytes
           +212 reserved u32
+```
 
 A frame captured on a member that passes the group filters is injected into
 every other member of the group. A bus reached by several routes and groups
@@ -699,14 +710,8 @@ client writes on it is injected into every member and delivered to the
 group's other channels. A reliable OPEN is refused, CONFIGURE answers
 unknown interface, and REGISTER under the agent name `group` is refused.
 
-The hub remembers the last 16 identities it turned away, in memory, one entry
-per fingerprint and role. A retry bumps attempts instead of taking another
-entry; a new identity evicts the entry with the fewest attempts, the least
-recently seen among equals, so a device retrying on its backoff outlives a
-flood of one-shot certificates. An identity that is then admitted leaves the
-list. Peers without a fingerprint (plaintext, unix) are never listed.
-
-Limits: agent name <= 127 chars, interface name 1-15 chars (Linux IFNAMSIZ), <= 16 interfaces per agent, error detail <= 63 chars.
+Limits: agent name <= 127 chars, interface name 1-15 chars (Linux IFNAMSIZ),
+<= 16 interfaces per agent, error detail <= 63 chars.
 
 ## Data plane: FRAME (0x40)
 
@@ -1046,8 +1051,8 @@ over a whole firmware image at once. The agent sends TXN_PROGRESS once the bytes
 released since the previous one reach a quarter of the window, or 10 ms after
 the first byte released since the previous one, so the pipe stays full without
 one message per step, and at least once a second while the transaction is
-active (the heartbeat, capability bit 3). Credit is explicit rather than left to the transport because over TCP/TLS
-the agent cannot stop reading the connection without stalling the control
+active (the heartbeat, capability bit 3). Credit is explicit rather than left to
+the transport because over TCP/TLS the agent cannot stop reading the connection without stalling the control
 stream; over QUIC, stream flow control backs it up.
 
 **Starvation.** If the ring stays empty while the transaction is incomplete for

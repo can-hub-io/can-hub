@@ -57,8 +57,8 @@ groups; groups hold permissions by operation class — `views.read`,
 `frames.read`, `peers.kick`, `interfaces.config`, `pins.manage`, `acl.manage`,
 `bridges.manage`, `users.manage` — and a user's effective permission is the
 union across its groups. An `admins` group seeded before a permission existed
-receives it once on upgrade. The last `users.manage` holder cannot be removed (anti-lockout).
-All of this lives in `web.db`; the hub's `hub.db` and the agent/client
+receives it once on upgrade. The last `users.manage` holder cannot be removed
+(anti-lockout). All of this lives in `web.db`; the hub's `hub.db` and the agent/client
 identities are untouched.
 
 Sessions are server-side over an HttpOnly, SameSite=Strict cookie (12 h

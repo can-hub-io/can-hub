@@ -5,7 +5,8 @@ remote buses into the tools you already use (socketcand clients, the whole
 SocketCAN ecosystem via `attach`).
 
 ```
-can-hub-client [--connect <url>] [--state-dir <path>] [--hub-fingerprint <hex>] [--name <label>] <command>
+can-hub-client [--connect <url>] [--state-dir <path>] [--hub-fingerprint <hex>]
+               [--name <label>] [--log-level error|warn|info|debug] <command>
 can-hub-client --show-identity [--state-dir <path>]
 ```
 
@@ -28,7 +29,7 @@ client at once (`systemctl stop` of the socketcand service included).
 ## list
 
 ```sh
-$ can-hub-client --connect tls://hub.example.com:7227 list
+$ can-hub-client --connect quic://hub.example.com:7227 list
 id         agent                            interface
 1          truck42                          can0
 2          truck42                          can1
@@ -118,7 +119,7 @@ not answered the step that failed. Needs a write grant, and a reliable channel
 ## attach — mirror into a local vcan
 
 ```sh
-can-hub-client --connect tls://hub.example.com:7227 attach truck42/can0 vcan0
+can-hub-client --connect quic://hub.example.com:7227 attach truck42/can0 vcan0
 ```
 
 Bidirectional mirror between a remote bus and a local `vcan`: `candump`,
@@ -150,7 +151,7 @@ hub rather than reopen another bus. Only a refusal that waiting cannot change
 ## socketcand — bridge server
 
 ```sh
-can-hub-client --connect tls://hub.example.com:7227 socketcand
+can-hub-client --connect quic://hub.example.com:7227 socketcand
 socketcand server on 127.0.0.1:29536, hub hub.example.com, beacon on
 ```
 

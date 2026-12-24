@@ -11,8 +11,8 @@ maintainer the right to license the contribution under both licenses. You
 keep the copyright of your work and may use it however you want; the CLA
 only grants the project the additional rights it needs.
 
-The signing flow is automated on the first pull request. No CLA, no merge —
-sorry, it protects the project's ability to exist.
+You sign it once: the maintainer sends it to you on your first pull request.
+No CLA, no merge — sorry, it protects the project's ability to exist.
 
 ## Code style
 

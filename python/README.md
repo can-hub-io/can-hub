@@ -33,7 +33,7 @@ for message in bus:
 
 Received messages are `canhub.CanHubMessage`, a `can.Message` with one more
 attribute: `bridged` is true when the hub injected the frame into this bus
-along a [bridge](../doc/hub.md#bridging-buses) route or group.
+along a [bridge](https://can-hub.io/docs/hub/#bridging-buses) route or group.
 
 Write access follows the hub client ACLs: if the ACL grants read-only, the
 bus opens read-only and `send()` raises.
@@ -80,7 +80,7 @@ the reason.
 A transaction hands a request/response sequence to the agent, which runs it at
 its bus: each exchange costs a bus round trip instead of a network one (UDS
 flashing, broadcast upgrades; see the protocol's Transactions section). It
-speaks the words of [transaction scripts](../doc/transaction-scripts.md) and of
+speaks the words of [transaction scripts](https://can-hub.io/docs/transaction-scripts/) and of
 the C API: a step sends a frame and waits for a `Response`. Open the bus with
 `reliable=True`:
 
@@ -136,7 +136,7 @@ that long for steps, and `keepalive=Keepalive(0x7E0, b"\x02\x3e\x80",
 every=2.0)` is the frame it sends meanwhile, for instance to keep a device
 session open.
 
-A [transaction script](../doc/transaction-scripts.md) describes the same as
+A [transaction script](https://can-hub.io/docs/transaction-scripts/) describes the same as
 text, and runs as it does from `can-hub-client txn`:
 
 ```python
