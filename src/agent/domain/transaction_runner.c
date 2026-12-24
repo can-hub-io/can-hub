@@ -74,6 +74,7 @@ static uint64_t payloadWord(const FrameMessage *frame);
 static uint32_t payloadOrigin(const FrameMessage *frame, uint8_t offset);
 static uint32_t extractOrigin(const TransactionRunner *self, const FrameMessage *frame);
 static void keepRxFrame(TransactionRunner *self, const FrameMessage *frame);
+static uint8_t reportedPayloadLength(const FrameMessage *frame);
 static const TxnTemplateMessage *currentTemplate(const TransactionRunner *self);
 static uint64_t templateTimeoutUs(const TxnTemplateMessage *template_message);
 static uint64_t transmitTimeoutUs(const TxnTemplateMessage *template_message);
@@ -985,9 +986,18 @@ static void keepRxFrame(TransactionRunner *self, const FrameMessage *frame)
 {
     self->current.has_rx_frame = true;
     self->current.rx_frame.can_id = frame->can_id;
-    self->current.rx_frame.payload_length = frame->payload_length;
+    self->current.rx_frame.payload_length = reportedPayloadLength(frame);
     self->current.rx_frame.frame_flags = frame->frame_flags;
-    memcpy(self->current.rx_frame.payload, frame->payload, frame->payload_length);
+    memcpy(self->current.rx_frame.payload, frame->payload, self->current.rx_frame.payload_length);
+}
+
+/* A reassembled ISO-TP message can be longer than its frame flags allow on the wire. */
+static uint8_t reportedPayloadLength(const FrameMessage *frame)
+{
+    if (FrameMessage_IsPayloadLengthValid(frame->payload_length, frame->frame_flags)) {
+        return frame->payload_length;
+    }
+    return FRAME_PAYLOAD_MAX_CLASSIC;
 }
 
 static const TxnTemplateMessage *currentTemplate(const TransactionRunner *self)

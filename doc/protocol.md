@@ -1170,7 +1170,7 @@ TXN_STATUS (total 116)
                 16 agent unresponsive)
 @49  rx_payload_length u8
 @50  rx_frame_flags u8
-@51  flags u8 (bit 0: rx frame present — the last frame, or the first 64
+@51  flags u8 (bit 0: rx frame present — the last frame, or the first 8
                bytes of the last ISO-TP message, that matched a pattern of the
                failing step; bit 1: the failing step was a roster step)
 @52  rx_payload u8[64]
