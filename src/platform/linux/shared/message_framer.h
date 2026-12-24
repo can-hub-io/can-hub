@@ -14,10 +14,10 @@
  * read larger than the buffer (a burst of messages) must be fed in a loop that
  * drains complete messages between pushes; a single message larger than the
  * buffer is the only thing that cannot make progress (Push returns 0);
- * IsOversized reports it as soon as its header is buffered.
+ * IsOversized reports it as soon as its header is buffered. The buffer belongs
+ * to the caller, who sizes it for its stream.
  */
 typedef struct {
-    uint8_t inline_buffer[MESSAGE_FRAMER_BUFFER_SIZE];
     uint8_t *buffer;
     size_t capacity;
     size_t used;
@@ -29,8 +29,7 @@ typedef struct {
     void (*on_message)(void *context, const uint8_t *message, size_t size);
 } MessageSink;
 
-void MessageFramer_Reset(MessageFramer *self);
-void MessageFramer_AdoptBuffer(MessageFramer *self, uint8_t *buffer, size_t capacity);
+void MessageFramer_Reset(MessageFramer *self, uint8_t *buffer, size_t capacity);
 size_t MessageFramer_Pending(const MessageFramer *self);
 bool MessageFramer_IsOversized(const MessageFramer *self);
 size_t MessageFramer_Push(MessageFramer *self, const uint8_t *data, size_t size);

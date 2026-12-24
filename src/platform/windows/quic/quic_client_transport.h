@@ -35,6 +35,7 @@ typedef struct {
     QuicClientSecurity security;
     QuicClientSecurityConfig security_config;
     QuicControlChannel control;
+    QuicControlStorage control_storage;
     QuicReliableStreamSet reliable_streams;
     QuicConnection connection;
     bool connected;

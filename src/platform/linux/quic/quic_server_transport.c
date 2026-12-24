@@ -616,7 +616,7 @@ static QuicServerPeer *openPeer(
     QuicDatagramBacklog_Init(&peer->egress_backlog, peer->egress_slots, QUIC_CORKED_DATAGRAMS_MAX);
     connection_events.context = peer;
     QuicConnection_Bind(&peer->connection, &connection_events);
-    QuicControlChannel_Reset(&peer->control);
+    QuicControlChannel_Reset(&peer->control, QuicControlStorage_Buffers(&peer->control_storage));
     peer->original_dcid = initial_header->dcid;
     memcpy(&peer->remote_address, address, address_length);
     peer->remote_address_length = address_length;
@@ -953,7 +953,7 @@ static void teardownPeer(QuicServerTransport *self, QuicServerPeer *peer, bool n
     unlistOpenPeer(self, peer);
     QuicServerSecurity_FreeSession(&peer->session);
     QuicConnection_Close(&peer->connection);
-    QuicControlChannel_Reset(&peer->control);
+    QuicControlChannel_Reset(&peer->control, QuicControlStorage_Buffers(&peer->control_storage));
     QuicReliableStreams_Reset(&peer->reliable_streams);
     QuicDatagramBacklog_Reset(&peer->egress_backlog);
     peer->connected = false;

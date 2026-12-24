@@ -20,6 +20,7 @@
 typedef struct {
     int32_t fd;
     MessageFramer framer;
+    uint8_t framer_buffer[MESSAGE_FRAMER_BUFFER_SIZE];
     uint8_t tx_backlog[TCP_CHANNEL_TX_BACKLOG_SIZE];
     size_t tx_used;
 } TcpChannel;

@@ -4,31 +4,22 @@
 
 #include "protocol/message_header.h"
 
-static uint8_t *txBuffer(const QuicControlChannel *self);
-
 /* ---------- public ---------- */
 
-void QuicControlChannel_Reset(QuicControlChannel *self)
+QuicStreamBuffers QuicControlStorage_Buffers(QuicControlStorage *self)
+{
+    QuicStreamBuffers buffers = { self->tx, sizeof(self->tx), self->rx, sizeof(self->rx) };
+
+    return buffers;
+}
+
+void QuicControlChannel_Reset(QuicControlChannel *self, QuicStreamBuffers buffers)
 {
     memset(self, 0, sizeof(*self));
     self->stream_id = QUIC_CONTROL_NO_STREAM;
-    self->tx_external = NULL;
-    self->tx_capacity = QUIC_CONTROL_TX_BUFFER_SIZE;
-    MessageFramer_Reset(&self->framer);
-}
-
-void QuicControlChannel_AdoptBuffer(QuicControlChannel *self, uint8_t *buffer, size_t capacity)
-{
-    self->tx_external = buffer;
-    self->tx_capacity = capacity;
-    self->tx_head = 0;
-    self->tx_used = 0;
-    self->tx_sent = 0;
-}
-
-void QuicControlChannel_AdoptRxBuffer(QuicControlChannel *self, uint8_t *buffer, size_t capacity)
-{
-    MessageFramer_AdoptBuffer(&self->framer, buffer, capacity);
+    self->tx_buffer = buffers.tx;
+    self->tx_capacity = buffers.tx_capacity;
+    MessageFramer_Reset(&self->framer, buffers.rx, buffers.rx_capacity);
 }
 
 bool QuicControlChannel_CanQueue(const QuicControlChannel *self, size_t size)
@@ -48,7 +39,6 @@ bool QuicControlChannel_RxOversized(const QuicControlChannel *self)
 
 bool QuicControlChannel_QueueTx(QuicControlChannel *self, const uint8_t *data, size_t size)
 {
-    uint8_t *buffer = txBuffer(self);
     size_t write_index;
     size_t first_span;
 
@@ -59,10 +49,10 @@ bool QuicControlChannel_QueueTx(QuicControlChannel *self, const uint8_t *data, s
     write_index = (self->tx_head + self->tx_used) % self->tx_capacity;
     first_span = self->tx_capacity - write_index;
     if (first_span >= size) {
-        memcpy(buffer + write_index, data, size);
+        memcpy(self->tx_buffer + write_index, data, size);
     } else {
-        memcpy(buffer + write_index, data, first_span);
-        memcpy(buffer, data + first_span, size - first_span);
+        memcpy(self->tx_buffer + write_index, data, first_span);
+        memcpy(self->tx_buffer, data + first_span, size - first_span);
     }
     self->tx_used += size;
 
@@ -75,7 +65,7 @@ size_t QuicControlChannel_PendingTx(const QuicControlChannel *self, const uint8_
     size_t available = self->tx_used - self->tx_sent;
     size_t contiguous = self->tx_capacity - start;
 
-    *data = txBuffer(self) + start;
+    *data = self->tx_buffer + start;
     if (available < contiguous) {
         return available;
     }
@@ -147,15 +137,4 @@ size_t QuicControlChannel_NextMessage(const QuicControlChannel *self, const uint
 void QuicControlChannel_ConsumeMessage(QuicControlChannel *self, size_t size)
 {
     MessageFramer_Consume(&self->framer, size);
-}
-
-/* ---------- private ---------- */
-
-static uint8_t *txBuffer(const QuicControlChannel *self)
-{
-    if (self->tx_external != NULL) {
-        return self->tx_external;
-    }
-
-    return (uint8_t *)self->tx_inline;
 }

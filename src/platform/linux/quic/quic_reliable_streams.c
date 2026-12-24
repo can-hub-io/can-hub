@@ -319,7 +319,6 @@ static QuicReliableStream *createStream(void)
         return NULL;
     }
 
-    QuicControlChannel_Reset(&reliable->stream);
     if (!attachStorage(reliable)) {
         free(reliable);
         return NULL;
@@ -355,6 +354,8 @@ static void beginClosing(QuicReliableStream *reliable)
 
 static bool attachStorage(QuicReliableStream *reliable)
 {
+    QuicStreamBuffers buffers;
+
     reliable->tx_storage = malloc(QUIC_RELIABLE_TX_BUFFER_SIZE);
     reliable->rx_storage = malloc(QUIC_RELIABLE_RX_BUFFER_SIZE);
     if (reliable->tx_storage == NULL || reliable->rx_storage == NULL) {
@@ -363,8 +364,11 @@ static bool attachStorage(QuicReliableStream *reliable)
         return false;
     }
 
-    QuicControlChannel_AdoptBuffer(&reliable->stream, reliable->tx_storage, QUIC_RELIABLE_TX_BUFFER_SIZE);
-    QuicControlChannel_AdoptRxBuffer(&reliable->stream, reliable->rx_storage, QUIC_RELIABLE_RX_BUFFER_SIZE);
+    buffers.tx = reliable->tx_storage;
+    buffers.tx_capacity = QUIC_RELIABLE_TX_BUFFER_SIZE;
+    buffers.rx = reliable->rx_storage;
+    buffers.rx_capacity = QUIC_RELIABLE_RX_BUFFER_SIZE;
+    QuicControlChannel_Reset(&reliable->stream, buffers);
 
     return true;
 }

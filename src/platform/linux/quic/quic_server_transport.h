@@ -60,6 +60,7 @@ typedef struct {
     QuicConnection connection;
     QuicServerSession session;
     QuicControlChannel control;
+    QuicControlStorage control_storage;
     QuicReliableStreamSet reliable_streams;
     QuicDatagramSlot egress_slots[QUIC_CORKED_DATAGRAMS_MAX];
     QuicDatagramBacklog egress_backlog;
