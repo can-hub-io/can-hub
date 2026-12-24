@@ -67,6 +67,7 @@ typedef struct {
 
 bool BridgeGroup_IsNameValid(const char *name);
 bool BridgeGroup_HasMember(const BridgeGroup *group, const BridgeEndpoint *member);
+bool BridgeGroup_TakesFrom(const BridgeGroup *group, const BridgeEndpoint *source);
 bool BridgeGroup_Carries(const BridgeGroup *group, const BridgeEndpoint *source, uint32_t can_id);
 bool BridgeGroupMember_IsValid(const BridgeGroupMember *member);
 bool BridgeGroupMember_Receives(const BridgeGroupMember *member);

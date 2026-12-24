@@ -172,7 +172,7 @@ void AdminViews_Interfaces(
         entry = &reply->entries[reply->count++];
         entry->interface_id = interface_entry->interface_id;
         entry->subscriber_count = countSubscribers(directory, interface_entry->interface_id);
-        entry->frames_received = interface_entry->frames_received;
+        entry->frames_received = interface_entry->frames_received + interface_entry->frames_withheld;
         entry->tx_dropped = interface_entry->tx_dropped;
         entry->mode = interfaceMode(interface_entry);
         memcpy(entry->agent_name, interface_entry->agent_name, REGISTER_AGENT_NAME_SIZE);

@@ -6,6 +6,8 @@
 extern "C" {
 #include "agent/agent.h"
 #include "can_port_mock.h"
+#include "protocol/control_buffer.h"
+#include "protocol/frame_demand_message.h"
 #include "protocol/hello_message.h"
 #include "protocol/ifconfig_message.h"
 #include "protocol/interface_status_message.h"
@@ -35,6 +37,8 @@ static uint8_t ifconfig_reply_type;
 static InterfaceSettings bitrateSettings(uint32_t bitrate);
 static void sendIfconfig(const char *interface_name, uint8_t op, const InterfaceSettings *settings);
 static void enterRunning(void);
+static void announceDemand(uint8_t channel, bool needed);
+static InterfaceStatusMessage statusAfterPeriod(void);
 static TxnBeginAckMessage sendTxnBegin(uint8_t channel);
 static size_t encodeResponseTemplate(uint16_t txn_id, uint8_t *buffer, size_t buffer_size);
 static size_t encodeLastRequestStep(uint16_t txn_id, uint8_t *buffer, size_t buffer_size);
@@ -452,6 +456,86 @@ describe("agent", []() {
         });
     });
 
+    describe("frame demand", []() {
+        beforeEach([]() {
+            enterRunning();
+            announceDemand(7, false);
+        });
+
+        it("keeps the frames nothing needs and counts them", []() {
+            FrameMessage frame = { 0x123, 1000, 0, 2, 0, 0, { 0xAA, 0xBB } };
+            InterfaceStatusMessage status;
+            bool consumed;
+
+            consumed = Agent_OnCanFrame(&agent, 0, &frame);
+            status = statusAfterPeriod();
+
+            expect(consumed).toBe(true);
+            expect(transport.frame_count).toBe(0);
+            expect(status.entries[0].frames_withheld).toBe((uint64_t)1);
+            expect(status.entries[1].frames_withheld).toBe((uint64_t)0);
+        });
+
+        it("keeps sending the frames of its other interfaces", []() {
+            FrameMessage frame = { 0x123, 1000, 0, 2, 0, 0, { 0xAA, 0xBB } };
+
+            Agent_OnCanFrame(&agent, 1, &frame);
+
+            expect(transport.frame_count).toBe(1);
+        });
+
+        it("sends again once somebody needs the frames", []() {
+            FrameMessage frame = { 0x123, 1000, 0, 2, 0, 0, { 0xAA, 0xBB } };
+
+            announceDemand(7, true);
+            Agent_OnCanFrame(&agent, 0, &frame);
+
+            expect(transport.frame_count).toBe(1);
+        });
+
+        it("still sends the echo that confirms a write", []() {
+            FrameMessage echo = { 0x456, 2100, 0, 1, 0, FRAME_ROUTE_FLAG_ECHO, { 0x55 } };
+
+            Agent_OnCanFrame(&agent, 0, &echo);
+
+            expect(transport.frame_count).toBe(1);
+        });
+
+        it("still matches the frames it keeps against a transaction", []() {
+            FrameMessage response = { RESPONSE_ID, 0, 0, 2, 0, 0, { 0x01, 0x76 } };
+            TxnBeginAckMessage ack;
+            TxnStatusMessage status;
+            uint8_t encoded[CONTROL_MESSAGE_MAX_WIRE_SIZE];
+            size_t encoded_size;
+
+            ack = sendTxnBegin(TXN_CHANNEL);
+            encoded_size = encodeResponseTemplate(ack.txn_id, encoded, sizeof(encoded));
+            Agent_OnControlMessage(&agent, encoded, encoded_size, 0);
+            encoded_size = encodeLastRequestStep(ack.txn_id, encoded, sizeof(encoded));
+            Agent_OnControlMessage(&agent, encoded, encoded_size, 0);
+            Agent_Tick(&agent, 100);
+            Agent_OnCanFrame(&agent, 0, &response);
+            Agent_Tick(&agent, 200);
+            status = lastTxnStatus();
+
+            expect(status.state).toBe((uint8_t)kTXN_STATE_DONE);
+        });
+
+        it("sends every frame again after a reconnection", []() {
+            FrameMessage frame = { 0x123, 1000, 0, 2, 0, 0, { 0xAA, 0xBB } };
+            uint8_t encoded[64];
+            size_t encoded_size = RegisterAckMessage_Encode(&ack_ok, encoded, sizeof(encoded));
+
+            Agent_OnDisconnected(&agent, 0);
+            Agent_Tick(&agent, 60000000);
+            Agent_OnConnected(&agent);
+            Agent_OnControlMessage(&agent, encoded, encoded_size, 60000000);
+            Agent_OnCanFrame(&agent, 0, &frame);
+
+            expect(transport.frame_count).toBe(1);
+        });
+    });
+
     describe("transactions", []() {
         beforeEach([]() {
             enterRunning();
@@ -625,6 +709,29 @@ static void enterRunning(void)
     Agent_OnConnected(&agent);
     encoded_size = RegisterAckMessage_Encode(&ack_ok, encoded, sizeof(encoded));
     Agent_OnControlMessage(&agent, encoded, encoded_size, 0);
+}
+
+static void announceDemand(uint8_t channel, bool needed)
+{
+    FrameDemandMessage demand = { channel, needed };
+    uint8_t encoded[MESSAGE_HEADER_SIZE + FRAME_DEMAND_BODY_SIZE];
+    size_t encoded_size = FrameDemandMessage_Encode(&demand, encoded, sizeof(encoded));
+
+    Agent_OnControlMessage(&agent, encoded, encoded_size, 0);
+}
+
+static InterfaceStatusMessage statusAfterPeriod(void)
+{
+    InterfaceStatusMessage status = { 0 };
+    MessageHeader header;
+    int32_t last;
+
+    Agent_Tick(&agent, AGENT_STATUS_PERIOD_MS * 1000);
+    last = transport.control_count - 1;
+    MessageHeader_Decode(&header, transport.control_log[last], transport.control_sizes[last]);
+    InterfaceStatusMessage_Decode(&status, transport.control_log[last] + MESSAGE_HEADER_SIZE, header.length);
+
+    return status;
 }
 
 static TxnBeginAckMessage sendTxnBegin(uint8_t channel)

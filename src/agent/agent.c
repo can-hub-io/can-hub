@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "protocol/control_buffer.h"
+#include "protocol/frame_demand_message.h"
 #include "protocol/hello_message.h"
 #include "protocol/ifconfig_message.h"
 #include "protocol/interface_status_message.h"
@@ -13,7 +14,7 @@
 
 #define MICROSECONDS_PER_MILLISECOND 1000
 #define PING_REPLY_FLAG 0x01
-#define AGENT_CAPABILITIES (HELLO_CAP_RELIABLE_CHANNELS | HELLO_CAP_TRANSACTIONS | HELLO_CAP_ISOTP | HELLO_CAP_TXN_HEARTBEAT)
+#define AGENT_CAPABILITIES (HELLO_CAP_RELIABLE_CHANNELS | HELLO_CAP_TRANSACTIONS | HELLO_CAP_ISOTP | HELLO_CAP_TXN_HEARTBEAT | HELLO_CAP_FRAME_DEMAND)
 #define TIMING_CONFLICT_DETAIL "give a bitrate or a time quantum and segments, not both"
 
 typedef void (*TControlHandler)(Agent *self, const MessageHeader *header, const uint8_t *payload, uint64_t now_us);
@@ -34,6 +35,9 @@ static void handleRegisterAck(Agent *self, const MessageHeader *header, const ui
 static void handlePing(Agent *self, const MessageHeader *header, const uint8_t *payload, uint64_t now_us);
 static void handleIfconfig(Agent *self, const MessageHeader *header, const uint8_t *payload, uint64_t now_us);
 static uint8_t applyIfconfig(Agent *self, const IfconfigMessage *request, uint8_t interface_index, char *detail);
+static void handleFrameDemand(Agent *self, const MessageHeader *header, const uint8_t *payload, uint64_t now_us);
+static void resetFrameDemand(Agent *self);
+static bool isUnneeded(const Agent *self, uint8_t interface_index, const FrameMessage *frame);
 static bool interfaceIndexForName(const Agent *self, const char *interface_name, uint8_t *interface_index);
 static void handleTxnBegin(Agent *self, const MessageHeader *header, const uint8_t *payload, uint64_t now_us);
 static void handleTxnAbort(Agent *self, const MessageHeader *header, const uint8_t *payload, uint64_t now_us);
@@ -53,6 +57,7 @@ static const TControlHandler control_handlers[kMESSAGE_TYPE_MAX] = {
     [kMESSAGE_TYPE_REGISTER_ACK] = handleRegisterAck,
     [kMESSAGE_TYPE_PING] = handlePing,
     [kMESSAGE_TYPE_IFCONFIG] = handleIfconfig,
+    [kMESSAGE_TYPE_FRAME_DEMAND] = handleFrameDemand,
     [kMESSAGE_TYPE_TXN_BEGIN] = handleTxnBegin,
     [kMESSAGE_TYPE_TXN_ABORT] = handleTxnAbort,
     [kMESSAGE_TYPE_TXN_ROSTER] = handleTxnRoster,
@@ -78,6 +83,7 @@ void Agent_Init(Agent *self, TransportPort *transport, CanPort *can, const Regis
     self->next_status_at_us = 0;
     self->pending_reconnect_delay_ms = 0;
     memset(self->tx_dropped, 0, sizeof(self->tx_dropped));
+    resetFrameDemand(self);
 }
 
 TransportEvents Agent_TransportEvents(Agent *self)
@@ -142,6 +148,7 @@ void Agent_OnDisconnected(Agent *self, uint64_t now_us)
     ChannelMap_Reset(&self->channel_map);
     EchoCorrelator_Reset(&self->echo);
     TransactionRunner_Cancel(&self->transactions);
+    resetFrameDemand(self);
     self->state = kAGENT_STATE_DISCONNECTED;
     self->register_deadline_us = 0;
     scheduleReconnect(self, now_us);
@@ -176,6 +183,12 @@ bool Agent_OnCanFrame(Agent *self, uint8_t interface_index, const FrameMessage *
         return true;
     }
     if (!ChannelMap_ChannelForInterface(&self->channel_map, interface_index, &outgoing.channel)) {
+        return true;
+    }
+
+    if (isUnneeded(self, interface_index, frame)) {
+        self->frames_withheld[interface_index]++;
+        TransactionRunner_OnFrame(&self->transactions, interface_index, frame);
         return true;
     }
 
@@ -341,6 +354,7 @@ static void sendInterfaceStatus(Agent *self)
         status.entries[count].advertised_rate = advertised_rate;
         status.entries[count].credit = TxPacer_Update(&self->tx_pacer, i, advertised_rate, self->tx_dropped[i]);
         status.entries[count].tx_dropped = self->tx_dropped[i];
+        status.entries[count].frames_withheld = self->frames_withheld[i];
         count++;
     }
     status.interface_count = count;
@@ -401,6 +415,35 @@ static void handlePing(Agent *self, const MessageHeader *header, const uint8_t *
     pong.length = 0;
     MessageHeader_Encode(&pong, encoded, sizeof(encoded));
     self->transport->send_control(self->transport->context, encoded, sizeof(encoded));
+}
+
+static void handleFrameDemand(Agent *self, const MessageHeader *header, const uint8_t *payload, uint64_t now_us)
+{
+    FrameDemandMessage demand;
+    uint8_t interface_index;
+
+    (void)now_us;
+
+    if (!FrameDemandMessage_Decode(&demand, payload, header->length)) {
+        return;
+    }
+    if (!ChannelMap_InterfaceForChannel(&self->channel_map, demand.channel, &interface_index)) {
+        return;
+    }
+
+    self->frames_unneeded[interface_index] = !demand.needed;
+}
+
+static void resetFrameDemand(Agent *self)
+{
+    memset(self->frames_unneeded, 0, sizeof(self->frames_unneeded));
+    memset(self->frames_withheld, 0, sizeof(self->frames_withheld));
+}
+
+/* The echo confirms a write, and can come before the hub's notice that somebody opened the interface. */
+static bool isUnneeded(const Agent *self, uint8_t interface_index, const FrameMessage *frame)
+{
+    return self->frames_unneeded[interface_index] && !(frame->route_flags & FRAME_ROUTE_FLAG_ECHO);
 }
 
 static void handleIfconfig(Agent *self, const MessageHeader *header, const uint8_t *payload, uint64_t now_us)

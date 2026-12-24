@@ -22,7 +22,7 @@ is what they must both match.
 3. **Control buffer guard.** If you add a new control message, add a
    `static_assert` line for it in `src/protocol/control_buffer.h`. Encode
    buffers are sized from `CONTROL_MESSAGE_MAX_WIRE_SIZE` (= header + the
-   largest body, currently ADMIN_BRIDGE_SET); if a body grows past it, the asserts turn
+   largest body, currently INTERFACE_STATUS); if a body grows past it, the asserts turn
    the overflow into a compile error. Bump the max there if needed — never
    hand-pick a buffer size at a call site.
 4. **Senders.** Encode the message where it is produced. HELLO has a single
@@ -56,6 +56,7 @@ is what they must both match.
 - HELLO: `HelloMessage_Build` in `src/protocol/hello_message.c`, called by `src/client/client.c`, `src/agent/agent.c`, `src/mirror/mirror_app.c`, `src/socketcand/socketcand_bridge.c`, `src/platform/linux/cli_main.c`, and the `test/mocks/broker_driver.c` mock.
 - REGISTER / IFCONFIG_REPLY / INTERFACE_STATUS (agent side): `src/agent/agent.c`.
 - LIST / OPEN / CLOSE / SUBSCRIBE / FRAME: `src/client/client.c`, `src/mirror/mirror_app.c`, `src/socketcand/socketcand_bridge.c` (per the message).
+- FRAME_DEMAND: `src/hub/broker.c`.
 - CONFIGURE: `src/client/client.c`, `src/socketcand/socketcand_bridge.c`, `src/platform/linux/cli_main.c` (`interface set`).
 - TXN_BEGIN / TXN_ROSTER / TXN_TEMPLATE / TXN_STEPS / TXN_ABORT: `src/client/client.c` and `src/client/transaction_sender.c`, built from the libcanhub API by `src/client/transaction_builder.c`.
 - TXN_BEGIN_ACK / TXN_PROGRESS / TXN_STATUS / TXN_ROSTER_REPORT: `src/agent/agent.c`.

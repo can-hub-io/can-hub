@@ -93,6 +93,7 @@ offset  size  field
 0x3B  ADMIN_GROUP_LIST_REPLY
 0x3C  ADMIN_TXNS          admin: transactions in flight (paginated)
 0x3D  ADMIN_TXNS_REPLY
+0x3E  FRAME_DEMAND        hub->agent: whether anything needs the frames of an interface
 0x41  TXN_BEGIN    client -> hub -> agent: start a transaction on an open channel
 0x42  TXN_BEGIN_ACK agent (or hub) -> client: status, transaction id, window
 0x43  TXN_TEMPLATE client -> hub -> agent: define a step template (on the channel's reliable stream)
@@ -132,8 +133,8 @@ HELLO (total 76)
 @6   reserved u16
 @8   capabilities u32 (feature bitset; bit 0 reliable channels — see Reliable
               channels; bit 1 transactions, bit 2 ISO-TP steps, bit 3
-              transaction heartbeat — see Transactions. Unknown bits are
-              ignored, never fatal.)
+              transaction heartbeat — see Transactions; bit 4 frame demand —
+              see FRAME_DEMAND. Unknown bits are ignored, never fatal.)
 @12  name char[64]   (optional client label; agents name themselves in REGISTER)
 
 ERROR (total 72)
@@ -288,7 +289,7 @@ request, and brings the link back to the requested state (or to the one it
 had). If the request fails it restores the link and reports why in detail.
 Query applies nothing and only reads back.
 
-INTERFACE_STATUS (total 328; agent -> hub, also hub -> client)
+INTERFACE_STATUS (total 456; agent -> hub, also hub -> client)
 @4   interface_count u8
 @5   reserved u8[3]
 @8   entries[16], 20 bytes each, addressed by channel:
@@ -300,6 +301,10 @@ INTERFACE_STATUS (total 328; agent -> hub, also hub -> client)
        +4  advertised_rate u32 (nominal bus bits/s; 0 = unpaced)
        +8  credit u32 (agent's AIMD-measured sustainable rate)
        +12 tx_dropped u64 (monotonic CAN-tx drops, ENOBUFS at the bus sink)
+@328 frames_withheld u64[16], in the order of the entries (frames kept by the
+                     agent since it registered because nothing needed them, see
+                     FRAME_DEMAND; an agent that does not count them ends the
+                     message at 328)
 
 The agent emits this periodically while registered (and immediately on entering
 RUNNING). tx_dropped exposes the silent rate-impedance loss at the CAN-tx queue
@@ -313,6 +318,20 @@ parking the excess, and relays that rate to clients holding the interface open v
 the same message (entries addressed by the client's channel, advertised_rate = the
 rate the client should pace its writes to) so a client sheds excess at the source
 instead of overrunning the hub. flags is reserved for the reliability toggle.
+
+FRAME_DEMAND (total 8; hub -> agent)
+@4   channel u8
+@5   needed u8 (1 something reads the interface, 0 nothing does)
+@6   reserved u16
+
+An agent sends every frame until the hub says otherwise. The hub sends this only
+to agents that advertise the frame demand capability (HELLO bit 4), and only when
+the answer changes: a client opens or closes the interface, or a bridge or group
+starts or stops taking frames from it. A group member that only receives does not
+count. While needed is 0 the agent keeps reading the bus and running
+transactions, counts the frames in INTERFACE_STATUS frames_withheld and sends
+only bus echoes: the echo confirms a write, and a client can write before the
+agent hears that it opened the interface. The state ends with the connection.
 
 CONFIGURE (total 240, client or admin -> hub)
 @4   agent_name char[128]
@@ -486,7 +505,8 @@ ADMIN_INTERFACES_REPLY (total 8 + count * 168)
                                 classic interface gets no FD frames from the
                                 hub, they are dropped and counted)
      +6   reserved u8[2]
-     +8   frames_received u64  (frames seen on the interface, both directions)
+     +8   frames_received u64  (frames seen on the interface, both directions,
+                                with the ones its agent withheld)
      +16  agent_name char[128]
      +144 interface_name char[16]
      +160 tx_dropped u64       (latest INTERFACE_STATUS value for the interface)

@@ -19,6 +19,7 @@ describe("interface_status_message", []() {
         status.entries[0].tx_dropped = 5000000000ULL;
         status.entries[1].channel = 7;
         status.entries[1].tx_dropped = 42;
+        status.entries[1].frames_withheld = 6000000000ULL;
 
         encoded_size = InterfaceStatusMessage_Encode(&status, buffer, sizeof(buffer));
         decoded_ok = InterfaceStatusMessage_Decode(&decoded, buffer + MESSAGE_HEADER_SIZE, INTERFACE_STATUS_BODY_SIZE);
@@ -30,6 +31,8 @@ describe("interface_status_message", []() {
         expect(decoded.entries[0].tx_dropped).toBe(5000000000ULL);
         expect(decoded.entries[1].channel).toBe(7);
         expect(decoded.entries[1].tx_dropped).toBe((uint64_t)42);
+        expect(decoded.entries[0].frames_withheld).toBe((uint64_t)0);
+        expect(decoded.entries[1].frames_withheld).toBe(6000000000ULL);
     });
 
     it("preserves the reserved pacing fields", []() {
@@ -53,11 +56,30 @@ describe("interface_status_message", []() {
         expect(decoded.entries[0].credit).toBe((uint32_t)1234);
     });
 
+    it("reads the status of an agent that does not count withheld frames", []() {
+        InterfaceStatusMessage status;
+        InterfaceStatusMessage decoded;
+        uint8_t buffer[MESSAGE_HEADER_SIZE + INTERFACE_STATUS_BODY_SIZE];
+        bool decoded_ok;
+
+        memset(&status, 0, sizeof(status));
+        status.interface_count = 1;
+        status.entries[0].tx_dropped = 42;
+        status.entries[0].frames_withheld = 7;
+
+        InterfaceStatusMessage_Encode(&status, buffer, sizeof(buffer));
+        decoded_ok = InterfaceStatusMessage_Decode(&decoded, buffer + MESSAGE_HEADER_SIZE, INTERFACE_STATUS_BODY_SIZE_WITHOUT_WITHHELD);
+
+        expect(decoded_ok).toBe(true);
+        expect(decoded.entries[0].tx_dropped).toBe((uint64_t)42);
+        expect(decoded.entries[0].frames_withheld).toBe((uint64_t)0);
+    });
+
     it("rejects a truncated payload", []() {
         InterfaceStatusMessage decoded;
         uint8_t payload[INTERFACE_STATUS_BODY_SIZE] = { 0 };
 
-        expect(InterfaceStatusMessage_Decode(&decoded, payload, INTERFACE_STATUS_BODY_SIZE - 1)).toBe(false);
+        expect(InterfaceStatusMessage_Decode(&decoded, payload, INTERFACE_STATUS_BODY_SIZE_WITHOUT_WITHHELD - 1)).toBe(false);
     });
 
     it("rejects an out-of-range interface count", []() {

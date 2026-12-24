@@ -52,6 +52,8 @@ typedef struct {
     uint64_t register_deadline_us;
     uint64_t next_status_at_us;
     uint64_t tx_dropped[REGISTER_INTERFACES_MAX];
+    uint64_t frames_withheld[REGISTER_INTERFACES_MAX];
+    bool frames_unneeded[REGISTER_INTERFACES_MAX];
     uint32_t pending_reconnect_delay_ms;
 } Agent;
 

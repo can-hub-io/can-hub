@@ -166,7 +166,7 @@ diff for rates (the [web panel](web.md) does this for you).
 
 | Counter | Meaning |
 |---|---|
-| received | valid data-plane frames accepted by the hub |
+| received | valid data-plane frames accepted by the hub; an agent does not send the frames of a bus nobody needs, `interfaces` counts those too |
 | forwarded | frame deliveries that reached a peer |
 | dropped | deliveries dropped because the destination's TX budget was full |
 | unroutable | valid frames with no route (channel nobody opened) |

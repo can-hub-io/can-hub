@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "hub/domain/bridge_groups.h"
@@ -14,6 +15,8 @@
  * of the sending member, let the frame through. A bus is a target
  * once whatever reaches it, and never the bus the frame came from; the
  * counters of the first route or group that reaches it are charged.
+ * TakeFrom answers for the bus as a whole: whether any route or group takes
+ * its frames, whatever their ids.
  */
 typedef struct {
     const BridgeEndpoint *destination;
@@ -28,3 +31,4 @@ uint16_t BridgeTargets_Collect(
     uint32_t can_id,
     BridgeTarget *targets
 );
+bool BridgeTargets_TakeFrom(BridgeRoutes *routes, BridgeGroups *groups, const BridgeEndpoint *source);

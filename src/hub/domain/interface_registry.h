@@ -21,6 +21,8 @@
  * its agent peer id is INTERFACE_REGISTRY_HUB_PEER, which no peer ever has.
  * An agent may report which of its interfaces carry CAN FD; an interface
  * known to be classic refuses FD frames, one not reported takes them all.
+ * frames_unneeded is what the agent was last told: true while nothing reads
+ * the interface, and then the agent only counts its frames (frames_withheld).
  */
 typedef struct {
     bool in_use;
@@ -28,6 +30,8 @@ typedef struct {
     uint32_t agent_peer_id;
     uint8_t agent_channel;
     uint64_t frames_received;
+    uint64_t frames_withheld;
+    bool frames_unneeded;
     uint64_t tx_dropped;
     uint32_t advertised_rate;
     bool fd_reported;
@@ -89,6 +93,13 @@ void InterfaceRegistry_SetTxDropped(
     uint8_t agent_channel,
     uint64_t tx_dropped
 );
+void InterfaceRegistry_SetFramesWithheld(
+    InterfaceRegistry *self,
+    uint32_t agent_peer_id,
+    uint8_t agent_channel,
+    uint64_t frames_withheld
+);
+void InterfaceRegistry_SetFramesNeeded(InterfaceRegistry *self, uint32_t interface_id, bool needed);
 void InterfaceRegistry_ApplyAdvertisedRate(
     InterfaceRegistry *self,
     uint32_t agent_peer_id,

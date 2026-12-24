@@ -26,6 +26,28 @@ uint16_t BridgeTargets_Collect(
     return collectGroups(groups, source, can_id, targets, count);
 }
 
+bool BridgeTargets_TakeFrom(BridgeRoutes *routes, BridgeGroups *groups, const BridgeEndpoint *source)
+{
+    const BridgeRouteSlot *route_slot;
+    const BridgeGroupSlot *group_slot;
+    uint8_t i;
+
+    for(i=0; i<BRIDGE_ROUTES_MAX; i++) {
+        route_slot = BridgeRoutes_Slot(routes, i);
+        if (route_slot != NULL && BridgeEndpoint_Equals(&route_slot->route.source, source)) {
+            return true;
+        }
+    }
+    for(i=0; i<BRIDGE_GROUPS_MAX; i++) {
+        group_slot = BridgeGroups_Slot(groups, i);
+        if (group_slot != NULL && BridgeGroup_TakesFrom(&group_slot->group, source)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 /* ---------- private ---------- */
 
 static uint16_t collectRoutes(BridgeRoutes *routes, const BridgeEndpoint *source, uint32_t can_id, BridgeTarget *targets, uint16_t count)
