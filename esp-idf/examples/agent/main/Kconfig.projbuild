@@ -14,6 +14,10 @@ menu "can-hub agent example"
         string "Agent name"
         default "esp32"
 
+    config EXAMPLE_NTP_SERVER
+        string "NTP server, for the timestamps of the frames"
+        default "pool.ntp.org"
+
     config EXAMPLE_CAN_TX_GPIO
         int "CAN TX GPIO"
         default 4

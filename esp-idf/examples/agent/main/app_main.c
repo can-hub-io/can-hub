@@ -1,6 +1,7 @@
 #include <esp_event.h>
 #include <esp_log.h>
 #include <esp_netif.h>
+#include <esp_netif_sntp.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <nvs_flash.h>
@@ -38,6 +39,7 @@ static const CanHubAgentConfig config = {
     .bus_count = sizeof(buses) / sizeof(buses[0]),
 };
 
+static void startClock(void);
 static void runAgent(void *argument);
 
 /* ---------- public ---------- */
@@ -48,11 +50,19 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     ESP_ERROR_CHECK(example_connect());
+    startClock();
 
     xTaskCreate(runAgent, "can_hub_agent", AGENT_TASK_STACK_BYTES, NULL, AGENT_TASK_PRIORITY, NULL);
 }
 
 /* ---------- private ---------- */
+
+static void startClock(void)
+{
+    esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG(CONFIG_EXAMPLE_NTP_SERVER);
+
+    ESP_ERROR_CHECK(esp_netif_sntp_init(&sntp));
+}
 
 static void runAgent(void *argument)
 {

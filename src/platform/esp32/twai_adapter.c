@@ -471,7 +471,7 @@ static bool onStateChanged(twai_node_handle_t node, const twai_state_change_even
     atomic_store(&bus->can_state, states[event->new_sta]);
     if (event->new_sta == TWAI_ERROR_BUS_OFF) {
         atomic_fetch_add(&bus->bus_offs, 1);
-        Wakeup_SignalFromInterrupt();
+        Wakeup_Signal();
     }
 
     return false;
@@ -518,7 +518,7 @@ static bool queueFromInterrupt(Bus *bus, const twai_frame_t *frame)
     if (xQueueSendFromISR(bus->received, &message, &woken) != pdTRUE) {
         atomic_fetch_add(&bus->frames_dropped, 1);
     }
-    Wakeup_SignalFromInterrupt();
+    Wakeup_Signal();
 
     return woken == pdTRUE;
 }
