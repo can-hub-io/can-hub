@@ -217,6 +217,7 @@ static void replyTxnBegin(Broker *self, HubPeer *client, uint8_t channel, uint8_
 static bool isTransactionContent(uint8_t type);
 static bool relayTransactionContent(Broker *self, HubPeer *client, const MessageHeader *header, const uint8_t *payload);
 static bool agentRefusesTemplate(const HubPeer *agent, const MessageHeader *header, const uint8_t *payload);
+static void overrunTransaction(Broker *self, HubPeer *client, const uint8_t *payload);
 static void refuseTransaction(Broker *self, RelayedTransaction *transaction, HubPeer *agent, uint8_t reason);
 static void sendTxnStatus(Broker *self, HubPeer *client, const RelayedTransaction *transaction, uint8_t reason);
 static RelayedTransaction *activeTransactionOfAgent(Broker *self, const HubPeer *agent, uint16_t txn_id);
@@ -2882,7 +2883,9 @@ static void handleTxnBeginAck(Broker *self, HubPeer *peer, const MessageHeader *
 
 static void handleTxnContent(Broker *self, HubPeer *peer, const MessageHeader *header, const uint8_t *payload)
 {
-    relayTransactionContent(self, peer, header, payload);
+    if (!relayTransactionContent(self, peer, header, payload)) {
+        overrunTransaction(self, peer, payload);
+    }
 }
 
 static void handleTxnProgress(Broker *self, HubPeer *peer, const MessageHeader *header, const uint8_t *payload)
@@ -3098,6 +3101,23 @@ static bool agentRefusesTemplate(const HubPeer *agent, const MessageHeader *head
         return false;
     }
     return template_message.type == kTXN_TEMPLATE_TYPE_ISOTP;
+}
+
+static void overrunTransaction(Broker *self, HubPeer *client, const uint8_t *payload)
+{
+    RelayedTransaction *transaction;
+    HubPeer *agent;
+
+    transaction = TransactionTable_ForClientChannel(&self->transactions, client->peer_id, TxnMessage_Channel(payload));
+    if (transaction == NULL) {
+        return;
+    }
+    agent = PeerDirectory_Find(&self->directory, transaction->agent_peer_id);
+    if (agent == NULL) {
+        return;
+    }
+
+    refuseTransaction(self, transaction, agent, kTXN_REASON_OVERRUN);
 }
 
 static void refuseTransaction(Broker *self, RelayedTransaction *transaction, HubPeer *agent, uint8_t reason)

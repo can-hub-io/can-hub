@@ -39,8 +39,8 @@ id         agent                            interface
 
 ```sh
 can-hub-client dump truck42/can0
-can-hub-client dump --no-echo truck42/can0
-can-hub-client --connect quic://hub.example.com:7227 dump --reliable truck42/can0
+can-hub-client dump truck42/can0 --no-echo
+can-hub-client --connect quic://hub.example.com:7227 dump truck42/can0 --reliable
 can-hub-client dump truck42/can0 123 700:7F0
 ```
 

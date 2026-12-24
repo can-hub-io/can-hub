@@ -2,16 +2,24 @@
 
 #include <stdlib.h>
 
+#define CHANNEL_HEADER_SIZE 1
+
 static bool findFreeSlot(const QuicReliableStreamSet *self, uint8_t *slot);
 static bool findSlotById(const QuicReliableStreamSet *self, int64_t stream_id, uint8_t *slot);
 static QuicReliableStream *claimSlot(QuicReliableStreamSet *self, uint8_t slot);
+static QuicReliableStream *createStream(void);
 static void releaseSlot(QuicReliableStreamSet *self, uint8_t slot);
 static void beginClosing(QuicReliableStream *reliable);
 static bool attachStorage(QuicReliableStream *reliable);
 static void drainAndCredit(QuicReliableStream *reliable, QuicConnection *connection, QuicReliableFrameSink sink, void *context);
-static bool isClosing(const QuicReliableStreamSet *self, uint8_t channel);
-static bool findReopen(const QuicReliableStreamSet *self, uint8_t channel, uint8_t *index);
-static void forgetReopen(QuicReliableStreamSet *self, uint8_t channel);
+static QuicReliableStream *findClosing(const QuicReliableStreamSet *self, uint8_t channel);
+static QuicReliableStream *findWaiting(const QuicReliableStreamSet *self, uint8_t channel);
+static bool isWaiting(const QuicReliableStream *reliable);
+static bool carriesChannel(const QuicReliableStream *reliable, uint8_t channel);
+static void bindChannel(QuicReliableStream *reliable, uint8_t channel);
+static bool holdsNothing(const QuicReliableStream *reliable);
+static void discardWaiting(QuicReliableStreamSet *self, QuicReliableStream *waiting);
+static void freeStream(QuicReliableStream *reliable);
 
 /* ---------- public ---------- */
 
@@ -20,9 +28,10 @@ void QuicReliableStreams_Reset(QuicReliableStreamSet *self)
     uint8_t i;
 
     for(i=0; i<QUIC_RELIABLE_STREAMS_MAX; i++) {
-        releaseSlot(self, i);
+        while (self->streams[i] != NULL) {
+            releaseSlot(self, i);
+        }
     }
-    self->reopen_count = 0;
 }
 
 QuicReliableStream *QuicReliableStreams_FindByChannel(QuicReliableStreamSet *self, uint8_t channel)
@@ -32,7 +41,10 @@ QuicReliableStream *QuicReliableStreams_FindByChannel(QuicReliableStreamSet *sel
 
     for(i=0; i<QUIC_RELIABLE_STREAMS_MAX; i++) {
         reliable = self->streams[i];
-        if (reliable != NULL && !reliable->closing && reliable->has_channel && reliable->channel == channel) {
+        if (reliable != NULL && reliable->closing && reliable->successor != NULL) {
+            reliable = reliable->successor;
+        }
+        if (reliable != NULL && !reliable->closing && carriesChannel(reliable, channel)) {
             return reliable;
         }
     }
@@ -74,9 +86,7 @@ QuicReliableStream *QuicReliableStreams_Open(QuicReliableStreamSet *self, QuicCo
         return NULL;
     }
     reliable->stream.stream_id = stream_id;
-    reliable->channel = channel;
-    reliable->has_channel = true;
-    QuicControlChannel_QueueTx(&reliable->stream, &channel, 1);
+    bindChannel(reliable, channel);
 
     return reliable;
 }
@@ -99,52 +109,71 @@ QuicReliableStream *QuicReliableStreams_Adopt(QuicReliableStreamSet *self, int64
     return reliable;
 }
 
-QuicReliableStream *QuicReliableStreams_Close(QuicReliableStreamSet *self, uint8_t channel)
+bool QuicReliableStreams_Close(QuicReliableStreamSet *self, uint8_t channel)
 {
     QuicReliableStream *reliable = QuicReliableStreams_FindByChannel(self, channel);
 
-    forgetReopen(self, channel);
     if (reliable == NULL) {
-        return NULL;
+        return false;
+    }
+    if (isWaiting(reliable) && holdsNothing(reliable)) {
+        discardWaiting(self, reliable);
+        return true;
     }
 
     beginClosing(reliable);
 
-    return reliable;
-}
-
-bool QuicReliableStreams_DeferReopen(QuicReliableStreamSet *self, uint8_t channel)
-{
-    if (!isClosing(self, channel)) {
-        return false;
-    }
-    if (!QuicReliableStreams_AwaitsReopen(self, channel) && self->reopen_count < QUIC_RELIABLE_STREAMS_MAX) {
-        self->reopen_channels[self->reopen_count++] = channel;
-    }
-
     return true;
 }
 
-bool QuicReliableStreams_AwaitsReopen(const QuicReliableStreamSet *self, uint8_t channel)
+bool QuicReliableStreams_IsClosing(const QuicReliableStreamSet *self, uint8_t channel)
 {
-    uint8_t index;
-
-    return findReopen(self, channel, &index);
+    return findClosing(self, channel) != NULL || findWaiting(self, channel) != NULL;
 }
 
-bool QuicReliableStreams_TakeReopenable(QuicReliableStreamSet *self, uint8_t *channel)
+QuicReliableStream *QuicReliableStreams_DeferReopen(QuicReliableStreamSet *self, uint8_t channel)
 {
-    uint8_t i;
+    QuicReliableStream *previous = findClosing(self, channel);
+    QuicReliableStream *waiting = findWaiting(self, channel);
 
-    for(i=0; i<self->reopen_count; i++) {
-        if (!isClosing(self, self->reopen_channels[i])) {
-            *channel = self->reopen_channels[i];
-            forgetReopen(self, *channel);
-            return true;
-        }
+    if (waiting != NULL) {
+        waiting->closing = false;
+        QuicControlChannel_CancelFinish(&waiting->stream);
+        return waiting;
+    }
+    if (previous == NULL) {
+        return NULL;
     }
 
-    return false;
+    waiting = createStream();
+    if (waiting == NULL) {
+        return NULL;
+    }
+    bindChannel(waiting, channel);
+    previous->successor = waiting;
+
+    return waiting;
+}
+
+QuicReliableStream *QuicReliableStreams_OpenWaiting(QuicReliableStreamSet *self, QuicConnection *connection)
+{
+    QuicReliableStream *reliable;
+    int64_t stream_id;
+    uint8_t i;
+
+    for(i=0; i<QUIC_RELIABLE_STREAMS_MAX; i++) {
+        reliable = self->streams[i];
+        if (reliable == NULL || !isWaiting(reliable)) {
+            continue;
+        }
+        if (!QuicConnection_OpenControlStream(connection, &stream_id)) {
+            return NULL;
+        }
+        reliable->stream.stream_id = stream_id;
+        return reliable;
+    }
+
+    return NULL;
 }
 
 void QuicReliableStreams_Finish(QuicReliableStreamSet *self, int64_t stream_id)
@@ -234,7 +263,7 @@ bool QuicReliableStreams_Drain(QuicReliableStreamSet *self, QuicConnection *conn
     uint8_t i;
 
     for(i=0; i<QUIC_RELIABLE_STREAMS_MAX; i++) {
-        if (self->streams[i] == NULL) {
+        if (self->streams[i] == NULL || isWaiting(self->streams[i])) {
             continue;
         }
         if (!QuicEgress_Drain(connection, &self->streams[i]->stream, sink)) {
@@ -277,6 +306,13 @@ static bool findSlotById(const QuicReliableStreamSet *self, int64_t stream_id, u
 
 static QuicReliableStream *claimSlot(QuicReliableStreamSet *self, uint8_t slot)
 {
+    self->streams[slot] = createStream();
+
+    return self->streams[slot];
+}
+
+static QuicReliableStream *createStream(void)
+{
     QuicReliableStream *reliable = calloc(1, sizeof(*reliable));
 
     if (reliable == NULL) {
@@ -288,7 +324,6 @@ static QuicReliableStream *claimSlot(QuicReliableStreamSet *self, uint8_t slot)
         free(reliable);
         return NULL;
     }
-    self->streams[slot] = reliable;
 
     return reliable;
 }
@@ -301,10 +336,15 @@ static void releaseSlot(QuicReliableStreamSet *self, uint8_t slot)
         return;
     }
 
+    self->streams[slot] = reliable->successor;
+    freeStream(reliable);
+}
+
+static void freeStream(QuicReliableStream *reliable)
+{
     free(reliable->tx_storage);
     free(reliable->rx_storage);
     free(reliable);
-    self->streams[slot] = NULL;
 }
 
 static void beginClosing(QuicReliableStream *reliable)
@@ -352,43 +392,74 @@ static void drainAndCredit(QuicReliableStream *reliable, QuicConnection *connect
     }
 }
 
-static bool isClosing(const QuicReliableStreamSet *self, uint8_t channel)
+static QuicReliableStream *findClosing(const QuicReliableStreamSet *self, uint8_t channel)
 {
-    const QuicReliableStream *reliable;
+    QuicReliableStream *reliable;
     uint8_t i;
 
     for(i=0; i<QUIC_RELIABLE_STREAMS_MAX; i++) {
         reliable = self->streams[i];
-        if (reliable != NULL && reliable->closing && reliable->has_channel && reliable->channel == channel) {
-            return true;
+        if (reliable != NULL && reliable->closing && !isWaiting(reliable) && carriesChannel(reliable, channel)) {
+            return reliable;
         }
     }
 
-    return false;
+    return NULL;
 }
 
-static bool findReopen(const QuicReliableStreamSet *self, uint8_t channel, uint8_t *index)
+static QuicReliableStream *findWaiting(const QuicReliableStreamSet *self, uint8_t channel)
+{
+    QuicReliableStream *reliable;
+    uint8_t i;
+
+    for(i=0; i<QUIC_RELIABLE_STREAMS_MAX; i++) {
+        reliable = self->streams[i];
+        if (reliable != NULL && reliable->successor != NULL) {
+            reliable = reliable->successor;
+        }
+        if (reliable != NULL && isWaiting(reliable) && carriesChannel(reliable, channel)) {
+            return reliable;
+        }
+    }
+
+    return NULL;
+}
+
+static bool isWaiting(const QuicReliableStream *reliable)
+{
+    return reliable->stream.stream_id == QUIC_CONTROL_NO_STREAM;
+}
+
+static bool carriesChannel(const QuicReliableStream *reliable, uint8_t channel)
+{
+    return reliable->has_channel && reliable->channel == channel;
+}
+
+static void bindChannel(QuicReliableStream *reliable, uint8_t channel)
+{
+    reliable->channel = channel;
+    reliable->has_channel = true;
+    QuicControlChannel_QueueTx(&reliable->stream, &channel, CHANNEL_HEADER_SIZE);
+}
+
+static bool holdsNothing(const QuicReliableStream *reliable)
+{
+    return reliable->stream.tx_used <= CHANNEL_HEADER_SIZE;
+}
+
+static void discardWaiting(QuicReliableStreamSet *self, QuicReliableStream *waiting)
 {
     uint8_t i;
 
-    for(i=0; i<self->reopen_count; i++) {
-        if (self->reopen_channels[i] == channel) {
-            *index = i;
-            return true;
+    for(i=0; i<QUIC_RELIABLE_STREAMS_MAX; i++) {
+        if (self->streams[i] == waiting) {
+            releaseSlot(self, i);
+            return;
+        }
+        if (self->streams[i] != NULL && self->streams[i]->successor == waiting) {
+            self->streams[i]->successor = NULL;
+            freeStream(waiting);
+            return;
         }
     }
-
-    return false;
-}
-
-static void forgetReopen(QuicReliableStreamSet *self, uint8_t channel)
-{
-    uint8_t index;
-
-    if (!findReopen(self, channel, &index)) {
-        return;
-    }
-
-    self->reopen_count--;
-    self->reopen_channels[index] = self->reopen_channels[self->reopen_count];
 }

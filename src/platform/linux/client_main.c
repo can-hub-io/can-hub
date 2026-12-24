@@ -246,7 +246,7 @@ int main(int argc, char **argv)
 static void printUsage(FILE *stream, const char *program)
 {
     fprintf(stream, "usage: %s [--connect quic://<host>:<port>|tls://<host>:<port>|tcp://<host>:<port>|unix://<path>]\n", program);
-    fprintf(stream, "       [--state-dir <path>] [--hub-fingerprint <hex>] [--name <label>] list | dump [--no-echo] [--reliable] [--error-frames] <interface> [<id>[:<mask>] ...]\n");
+    fprintf(stream, "       [--state-dir <path>] [--hub-fingerprint <hex>] [--name <label>] list | dump <interface> [<id>[:<mask>] ...] [--no-echo] [--reliable] [--error-frames]\n");
     fprintf(stream, "       | send <interface> <frame>   (cansend syntax: 123#DEADBEEF, 123##1DEADBEEF, 123#R)\n");
     fprintf(stream, "       | socketcand [--listen [<bind-ip>:]<port>] [--no-beacon]\n");
     fprintf(stream, "                                           local socketcand server (default 127.0.0.1:" SOCKETCAND_DEFAULT_PORT_TEXT ")\n");
