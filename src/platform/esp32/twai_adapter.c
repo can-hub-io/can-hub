@@ -80,7 +80,7 @@ static bool onReceived(twai_node_handle_t node, const twai_rx_done_event_data_t 
 static bool onTransmitted(twai_node_handle_t node, const twai_tx_done_event_data_t *event, void *context);
 static bool onStateChanged(twai_node_handle_t node, const twai_state_change_event_data_t *event, void *context);
 static void finishSlot(Bus *bus, const twai_frame_t *frame);
-static bool queueFromInterrupt(Bus *bus, const twai_frame_t *frame);
+static bool queueFromInterrupt(Bus *bus, const twai_frame_t *frame, uint8_t route_flags);
 
 static CanPort port = {
     .write_frame = writeFrame,
@@ -439,7 +439,7 @@ static bool onReceived(twai_node_handle_t node, const twai_rx_done_event_data_t 
         return false;
     }
 
-    return queueFromInterrupt(context, &frame);
+    return queueFromInterrupt(context, &frame, 0);
 }
 
 static bool onTransmitted(twai_node_handle_t node, const twai_tx_done_event_data_t *event, void *context)
@@ -449,7 +449,7 @@ static bool onTransmitted(twai_node_handle_t node, const twai_tx_done_event_data
     (void)node;
 
     if (event->is_tx_success) {
-        woken = queueFromInterrupt(context, event->done_tx_frame);
+        woken = queueFromInterrupt(context, event->done_tx_frame, FRAME_ROUTE_FLAG_ECHO);
     }
     finishSlot(context, event->done_tx_frame);
 
@@ -487,7 +487,7 @@ static void finishSlot(Bus *bus, const twai_frame_t *frame)
     atomic_store(&bus->tx_finished, oldest + older + 1);
 }
 
-static bool queueFromInterrupt(Bus *bus, const twai_frame_t *frame)
+static bool queueFromInterrupt(Bus *bus, const twai_frame_t *frame, uint8_t route_flags)
 {
     FrameMessage message = { 0 };
     BaseType_t woken = pdFALSE;
@@ -497,6 +497,7 @@ static bool queueFromInterrupt(Bus *bus, const twai_frame_t *frame)
         length = FRAME_PAYLOAD_MAX_CLASSIC;
     }
 
+    message.route_flags = route_flags;
     message.can_id = frame->header.id;
     if (frame->header.ide) {
         message.can_id |= FRAME_CAN_ID_FLAG_EFF;
