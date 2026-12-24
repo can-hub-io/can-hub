@@ -184,11 +184,23 @@ spot how a peer is connected.
 ## UDP receive buffer
 
 The hub asks for a 4 MiB receive buffer on its QUIC socket, but the kernel
-grants no more than `net.core.rmem_max`, about 208 KiB on most
-distributions. That is enough until many buses send at full rate at once;
+grants no more than `net.core.rmem_max`: 4 MiB since Linux 6.18, about 208 KiB
+before. The small one is enough until many buses send at full rate at once;
 then the kernel drops packets the hub never sees. The hub logs a warning the
 first time it happens and counts them as `receive overflows` in
-`can-hub-cli status`. Raise the limit and restart the hub:
+`can-hub-cli status`.
+
+Installing the `can-hub` package raises the limit to 4 MiB if it is lower, and
+keeps it across reboots in `/etc/sysctl.d/10-can-hub.conf`. A limit that is
+already 4 MiB or more is left alone, and a later file in that directory wins
+over this one. When upgrading, restart the hub so that it gets the larger
+buffer. Removing the package deletes the file; the old limit returns on the
+next boot.
+
+`net.core.rmem_max` applies to the whole machine, but it is only the most a
+program may ask for: programs that do not ask keep the default size.
+
+Without the package, raise it by hand and restart the hub:
 
 ```sh
 echo 'net.core.rmem_max = 4194304' | sudo tee /etc/sysctl.d/90-can-hub.conf

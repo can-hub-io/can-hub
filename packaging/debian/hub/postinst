@@ -1,6 +1,31 @@
 #!/bin/sh
 set -e
 
+UDP_BUFFER_LIMIT_BYTES=4194304
+UDP_BUFFER_LIMIT_PATH=/proc/sys/net/core/rmem_max
+UDP_BUFFER_SYSCTL_FILE=/etc/sysctl.d/10-can-hub.conf
+
+# Linux 6.18 already ships this limit. A machine that has it, or a higher one,
+# is left untouched. Where it cannot be raised the hub still works and warns.
+raise_udp_buffer_limit() {
+    if [ -e "$UDP_BUFFER_SYSCTL_FILE" ] || [ ! -r "$UDP_BUFFER_LIMIT_PATH" ]; then
+        return 0
+    fi
+    if [ "$(cat "$UDP_BUFFER_LIMIT_PATH")" -ge "$UDP_BUFFER_LIMIT_BYTES" ]; then
+        return 0
+    fi
+    if ! (echo "$UDP_BUFFER_LIMIT_BYTES" > "$UDP_BUFFER_LIMIT_PATH") 2>/dev/null; then
+        return 0
+    fi
+
+    mkdir -p "$(dirname "$UDP_BUFFER_SYSCTL_FILE")"
+    cat > "$UDP_BUFFER_SYSCTL_FILE" <<EOF
+# Created by the can-hub package: lets the hub get the 4 MiB UDP receive buffer
+# it asks for. It is an upper limit, other programs keep their buffer sizes.
+net.core.rmem_max = $UDP_BUFFER_LIMIT_BYTES
+EOF
+}
+
 case "$1" in
     configure)
         if ! getent passwd can-hub >/dev/null 2>&1; then
@@ -9,6 +34,7 @@ case "$1" in
                     --comment "can-hub service" can-hub
         fi
         if [ -d /run/systemd/system ]; then
+            raise_udp_buffer_limit
             systemctl daemon-reload >/dev/null 2>&1 || true
             systemctl enable can-hub.service >/dev/null 2>&1 || true
             systemctl start can-hub.service >/dev/null 2>&1 || true
