@@ -30,6 +30,10 @@ menu "can-hub agent example"
         int "CAN bitrate"
         default 500000
 
+    config EXAMPLE_CAN_LISTEN_ONLY
+        bool "Start the bus in listen-only"
+        default n
+
     config EXAMPLE_CAN_DATA_BITRATE
         int "CAN FD data bitrate, 0 for classic CAN"
         depends on SOC_TWAI_FD_SUPPORTED

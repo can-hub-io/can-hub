@@ -219,6 +219,11 @@ BaseType_t xQueueReceive(QueueHandle_t queue, void *item, uint32_t ticks)
     return pdTRUE;
 }
 
+uint32_t uxQueueMessagesWaitingFromISR(QueueHandle_t queue)
+{
+    return queue->count;
+}
+
 BaseType_t xQueueSendFromISR(QueueHandle_t queue, const void *item, BaseType_t *woken)
 {
     uint32_t tail = (queue->head + queue->count) % queue->depth;
