@@ -15,6 +15,7 @@
 #include "platform/linux/quic/quic_reliable_streams.h"
 #include "platform/linux/quic/quic_retry.h"
 #include "platform/linux/quic/quic_server_security.h"
+#include "platform/linux/quic/quic_udp_receiver.h"
 #include "platform/linux/shared/tls_identity.h"
 #include "hub/ports/hub_transport_events.h"
 #include "hub/ports/hub_transport_port.h"
@@ -92,7 +93,7 @@ struct QuicServerTransport {
     uint16_t dcid_cache[QUIC_SERVER_DCID_CACHE_SIZE];
     SlotIndexBucket peer_id_buckets[QUIC_SERVER_PEER_ID_BUCKETS];
     SlotIndex slot_by_peer_id;
-    uint32_t receive_overflows;
+    QuicUdpReceiver receiver;
     QuicServerPeer *dispatching_peer;
     struct sockaddr_storage local_address;
     socklen_t local_address_length;

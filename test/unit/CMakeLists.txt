@@ -278,6 +278,13 @@ add_unit_test(test_tcp_server_transport
 )
 target_link_libraries(test_tcp_server_transport PRIVATE port_mocks)
 
+add_unit_test(test_quic_udp_receiver
+    SOURCES
+        platform/test_quic_udp_receiver.cpp
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_udp_receiver.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/log.c
+)
+
 add_unit_test(test_quic_server_transport
     SOURCES
         platform/test_quic_server_transport.cpp
@@ -290,6 +297,7 @@ add_unit_test(test_quic_server_transport
         ${ROOT_SRC_DIR}/platform/linux/quic/quic_datagram_backlog.c
         ${ROOT_SRC_DIR}/platform/linux/quic/quic_egress.c
         ${ROOT_SRC_DIR}/platform/linux/quic/quic_udp_gso.c
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_udp_receiver.c
         ${ROOT_SRC_DIR}/platform/linux/quic/quic_udp_endpoint.c
         ${ROOT_SRC_DIR}/platform/linux/quic/quic_reliable_streams.c
         ${ROOT_SRC_DIR}/platform/linux/quic/quic_retry.c
