@@ -5,6 +5,7 @@
 extern "C" {
 #include "agent/domain/transaction_runner.h"
 #include "protocol/message_header.h"
+#include "protocol/txn_message.h"
 }
 
 #define RING_CAPACITY 4096
@@ -89,6 +90,7 @@ static void answerBytes(std::initializer_list<uint8_t> bytes);
 static bool transmitFrame(void *context, uint8_t interface_index, const FrameMessage *frame);
 static void recordProgress(void *context, const TxnProgressMessage *progress);
 static void recordStatus(void *context, const TxnStatusMessage *status);
+static bool deliverLastStatus(TxnStatusMessage *delivered);
 static void recordRosterReport(void *context, const TxnRosterReportMessage *report);
 
 describe("transaction_runner", []() {
@@ -671,6 +673,48 @@ describe("transaction_runner", []() {
             expect(transmitted[1].can_id).toBe((uint32_t)REQUEST_ID);
             expect(transmitted[1].payload[0]).toBe(0x30);
             expect(last_status.state).toBe((uint8_t)kTXN_STATE_DONE);
+        });
+
+        it("reports the start of an answer longer than a classic frame", []() {
+            TxnStatusMessage delivered = { 0 };
+            TxnStep request;
+            bool is_delivered;
+
+            request = messageRecord(ISOTP_TEMPLATE, TXN_STEP_FLAG_MESSAGE, 3);
+            pushLastSteps(&request, 1, 0);
+
+            TransactionRunner_Tick(&runner, 100);
+            answerBytes({ 0x10, 0x0A, MESSAGE_POSITIVE, 0x01, 0x02, 0x03, 0x04, 0x05 });
+            TransactionRunner_Tick(&runner, 200);
+            answerBytes({ 0x21, 0x06, 0x07, 0x08, 0x09 });
+            TransactionRunner_Tick(&runner, 300);
+            is_delivered = deliverLastStatus(&delivered);
+
+            expect(is_delivered).toBe(true);
+            expect(delivered.state).toBe((uint8_t)kTXN_STATE_DONE);
+            expect(delivered.rx_frame.payload_length).toBe((uint8_t)FRAME_PAYLOAD_MAX_CLASSIC);
+            expect(delivered.rx_frame.payload[0]).toBe(MESSAGE_POSITIVE);
+            expect(delivered.rx_frame.payload[7]).toBe(0x07);
+        });
+
+        it("reports the start of a refusal longer than a classic frame", []() {
+            TxnStatusMessage delivered = { 0 };
+            TxnStep request;
+            bool is_delivered;
+
+            request = messageRecord(ISOTP_TEMPLATE, TXN_STEP_FLAG_MESSAGE, 3);
+            pushLastSteps(&request, 1, 0);
+
+            TransactionRunner_Tick(&runner, 100);
+            answerBytes({ 0x10, 0x0A, MESSAGE_NEGATIVE, 0x01, 0x02, 0x03, 0x04, 0x05 });
+            TransactionRunner_Tick(&runner, 200);
+            answerBytes({ 0x21, 0x06, 0x07, 0x08, 0x09 });
+            is_delivered = deliverLastStatus(&delivered);
+
+            expect(is_delivered).toBe(true);
+            expect(delivered.reason).toBe((uint8_t)kTXN_REASON_ABORT_MATCH);
+            expect(delivered.rx_frame.payload_length).toBe((uint8_t)FRAME_PAYLOAD_MAX_CLASSIC);
+            expect(delivered.rx_frame.payload[0]).toBe(MESSAGE_NEGATIVE);
         });
 
         it("aborts with the ISO-TP reason when the flow control never comes", []() {
@@ -1359,6 +1403,18 @@ static void recordStatus(void *context, const TxnStatusMessage *status)
 
     last_status = *status;
     status_count++;
+}
+
+static bool deliverLastStatus(TxnStatusMessage *delivered)
+{
+    uint8_t encoded[MESSAGE_HEADER_SIZE + TXN_STATUS_BODY_SIZE];
+    size_t encoded_size;
+
+    encoded_size = TxnStatusMessage_Encode(&last_status, encoded, sizeof(encoded));
+    if (encoded_size == 0) {
+        return false;
+    }
+    return TxnStatusMessage_Decode(delivered, encoded + MESSAGE_HEADER_SIZE, encoded_size - MESSAGE_HEADER_SIZE);
 }
 
 static void recordRosterReport(void *context, const TxnRosterReportMessage *report)

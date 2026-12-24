@@ -463,6 +463,7 @@ add_unit_test(test_transaction_runner
         ${ROOT_SRC_DIR}/agent/domain/transaction_runner.c
         ${ROOT_SRC_DIR}/agent/domain/isotp_link.c
         ${ROOT_SRC_DIR}/agent/domain/step_ring.c
+        ${ROOT_SRC_DIR}/protocol/txn_message.c
         ${ROOT_SRC_DIR}/protocol/txn_steps_message.c
         ${ROOT_SRC_DIR}/protocol/frame_message.c
         ${ROOT_SRC_DIR}/protocol/message_header.c

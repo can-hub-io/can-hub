@@ -1,4 +1,5 @@
-"""A UDS flash target over the kernel's ISO-TP socket, for isotp_flash.py.
+"""A UDS flash target over the kernel's ISO-TP socket, for isotp_flash.py and
+isotp_read.py.
 
 usage: isotp_ecu.py <interface> [--extended TARGET SOURCE] [--fd] [--pending]
                     [--block-size N] [--st-min MS]
@@ -7,7 +8,8 @@ Answers RequestDownload (34) with 74 20 <max block length>, each TransferData
 (36 <counter> <data>) with 76 <counter> after checking the counter runs 1, 2,
 .. 255, 0, 1, .., and RequestTransferExit (37) with 77 followed by the CRC-32
 of the image, which it also prints with its size. A wrong counter gets
-7F 36 73. --pending answers every TransferData with 7F 36 78 first. The
+7F 36 73. ReadDataByIdentifier (22 <n>) gets an answer of n bytes: 62 and
+zeros. --pending answers every TransferData with 7F 36 78 first. The
 kernel stack does the segmentation and flow control (--block-size, --st-min).
 """
 
@@ -30,6 +32,7 @@ FD_DATA_LENGTH = 64
 PADDING = 0xCC
 MESSAGE_MAX = 4095
 MAX_BLOCK_LENGTH = 4095
+READ_DATA = 0x22
 REQUEST_DOWNLOAD = 0x34
 TRANSFER_DATA = 0x36
 TRANSFER_EXIT = 0x37
@@ -89,6 +92,8 @@ def serve(endpoint, arguments):
             crc = zlib.crc32(image)
             print(f"image bytes={len(image)} crc={crc:08x}", flush=True)
             endpoint.send(bytes([service + POSITIVE_OFFSET]) + crc.to_bytes(4, "big"))
+        elif service == READ_DATA:
+            endpoint.send(bytes([service + POSITIVE_OFFSET]).ljust(request[1], b"\0"))
 
 
 def transfer(endpoint, request, image, expected_counter, pending):
