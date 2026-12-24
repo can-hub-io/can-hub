@@ -22,11 +22,11 @@ only: merging one tags the version and publishes the release.
   - `Server` is a host abstraction (one namespace); knows nothing about can-hub.
   - `CanHub` / `CanAgent` / `CanClient` / `CanCli` wrap each binary on a Server.
   - `HubConfig` / `AgentConfig` / `ClientConfig` parametrise the launches.
-  - `metrics.py` — one-way latency + delivery%% by `candump` correlation, CPU.
+  - `metrics.py` — one-way latency + delivery % by `candump` correlation, CPU.
 - `bench_variables.py` — Robot variable file: exports `${BENCH}`,
   `${LOCAL_SERVER}`, `${LAN_SERVER}`, `${WAN_SERVER}` (use `${WAN_SERVER.fqdn}`).
 - `BenchKeywords.py` — Robot keyword layer over the library.
-- `tests/` — the suites (`smoke.robot` to start).
+- `tests/` — the suites, one `.robot` file per topic.
 
 ## Web admin suite
 

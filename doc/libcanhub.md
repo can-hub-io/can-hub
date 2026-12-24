@@ -212,8 +212,8 @@ that names nodes.
 
 A step waits for the agent's window like a blocking write and goes out as soon
 as the call returns, so the agent runs it while the application builds the
-next one; frames received meanwhile stay queued for `canhub_recv`. `where` adds to the response for that
-step only: its id and `id_ignored_bits` replace the response's, its bytes add
+next one; frames received meanwhile stay queued for `canhub_recv`. `where` adds
+to the response for that step only: its id and `id_ignored_bits` replace the response's, its bytes add
 to the response's bytes, so one response serves every block of a firmware
 image, each with its own counter or checksum:
 
@@ -363,6 +363,6 @@ nodes that reports who stayed silent:
 ## Windows
 
 `make windows` (llvm-mingw or mingw-w64 in PATH, or `CAN_HUB_MINGW_ROOT`)
-cross-builds `canhub.dll`, the static library, `canhub-dump.exe` and `canhub-txn.exe` with all
-transports including QUIC. `scripts/build-python-wheel-windows.sh` wraps it
+cross-builds `canhub.dll`, the static library, `canhub-dump.exe` and
+`canhub-txn.exe` with all transports including QUIC. `scripts/build-python-wheel-windows.sh` wraps it
 into the win_amd64 python wheel.

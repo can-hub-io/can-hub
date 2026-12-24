@@ -12,7 +12,9 @@ requires-python = ">=3.9"
 dependencies = ["python-can>=4.0"]
 
 [project.urls]
-Homepage = "https://github.com/can-hub-io/can-hub"
+Homepage = "https://can-hub.io"
+Documentation = "https://can-hub.io/docs/python/"
+Source = "https://github.com/can-hub-io/can-hub"
 
 [project.entry-points."can.interface"]
 canhub = "canhub.bus:CanHubBus"

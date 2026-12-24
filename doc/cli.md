@@ -32,7 +32,7 @@ Noun-first grammar; an omitted verb lists.
 | `pins` | pinned agent identities |
 | `pins add <name> <fingerprint>` | authorize an agent, or enroll one pinned on first contact ([enrollment](security.md#locking-down-agents-and-clients)) |
 | `pins replace <name> <fingerprint>` | re-key an agent in one step: the name is never left unpinned |
-| `pins delete <name>` | drop a pin so a re-keyed agent can pin again |
+| `pins delete <name>` | drop a pin; the name is free for the next agent that claims it (to re-key one, use `replace`) |
 | `acl` | client grants |
 | `acl add <fp\|*> <agent\|*>/<iface\|*> none\|r\|rw\|rwa` | grant a permission level ([semantics](security.md#client-acls)) |
 | `acl delete <fp\|*> <agent\|*>/<iface\|*>` | drop a grant |
@@ -70,8 +70,9 @@ can-hub-cli interface show truck42/can0
 ```
 
 Both print the settings the device holds afterwards, as the kernel reports
-them (it may round a sample point), raw timing and `brp` included. A failure prints the kernel's reason,
-e.g. `apply failed: Operation not supported` for bit timing on a vcan.
+them (it may round a sample point), raw timing and `brp` included. A failure
+prints the kernel's reason, e.g. `apply failed: Operation not supported` for bit
+timing on a vcan.
 
 ## Notes
 

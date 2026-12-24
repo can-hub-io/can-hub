@@ -53,9 +53,9 @@ quic and tls share one TLS identity. When `--cert`/`--key` are absent, a
 self-signed ED25519 identity is generated under the state dir on first start
 and reused afterwards; agents and clients pin its fingerprint on first
 contact (TOFU), together with every address they reach it under. Provisioned
-PEM certificate and key are accepted via `--cert`/`--key`. Both encrypted listeners require client certificates
-(mTLS): the peer's certificate fingerprint **is** its identity. Details in
-[security](security.md).
+PEM certificate and key are accepted via `--cert`/`--key`. Both encrypted
+listeners require client certificates (mTLS): the peer's certificate fingerprint
+**is** its identity. Details in [security](security.md).
 
 `--require-known-peers` rejects agents whose fingerprint is not already
 pinned, instead of auto-pinning on first contact, and clients no ACL rule
@@ -215,7 +215,7 @@ that process.
 ## Limits
 
 - 512 peers at once (agents, clients and admin sessions together); the
-  static tables cost about 100 MB of RAM.
+  static tables cost about 75 MB of RAM.
 - 63 clients writing through one agent at a time with own-echo suppression;
   a writer past that still writes, but sees its own echo.
 - 16 interfaces per agent; interface names 1–15 chars (Linux `IFNAMSIZ`).

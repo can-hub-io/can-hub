@@ -145,9 +145,10 @@ Pins that existed before this rule (schema version 6) count as enrolled.
 `pins add` on a name already pinned on first contact, with the same
 fingerprint, enrolls it. A re-keyed agent is turned away as a fingerprint
 mismatch; `pins replace <name> <fingerprint>` swaps its pin in one step, so
-the name is never left open for the first agent to claim it. In TOFU mode legitimate and hostile clients look
-alike, so add an ACL rule for a client that must keep its slot. An enrollment
-or rule added while the peer is connected counts from its next connection.
+the name is never left open for the first agent to claim it. In TOFU mode
+legitimate and hostile clients look alike, so add an ACL rule for a client that
+must keep its slot. An enrollment or rule added while the peer is connected
+counts from its next connection.
 
 ## Plaintext transports are network-trusted
 
@@ -187,8 +188,9 @@ can-hub-cli pins add truck42 9abfc913fddfe9bad4cab50ba024210d81dba02140103d50199
 
 An unknown fingerprint is rejected with **no server state created**
 (flood-proof, unlike an approval queue). The agent keeps retrying on its
-backoff, so authorizing it while it retries is enough. A re-keyed device
-needs `can-hub-cli pins delete <name>` before it can pin again.
+backoff, so authorizing it while it retries is enough. For a re-keyed device,
+`can-hub-cli pins replace <name> <fingerprint>` swaps the pin in one step;
+`pins delete` would leave the name open to the first agent that claims it.
 
 A client is enrolled the same way: `can-hub-client --show-identity` on its
 side, `can-hub-cli acl add <fingerprint> <agent>/<iface> r` on the hub. An
@@ -229,8 +231,8 @@ override that per client and per interface:
 ```sh
 can-hub-client --show-identity                # the subject fingerprint
 
-can-hub-cli acl add * */* rw                  # everyone read+write everywhere
-can-hub-cli acl add <fp> truck42/* r          # this client: truck42 read-only
+can-hub-cli acl add '*' '*/*' rw              # everyone read+write everywhere
+can-hub-cli acl add <fp> 'truck42/*' r        # this client: truck42 read-only
 can-hub-cli acl add <fp> truck42/can1 rwa     # ...and may reconfigure can1
 can-hub-cli acl add <fp> truck42/can0 none    # ...except can0, fully denied
 can-hub-cli acl delete <fp> truck42/can0

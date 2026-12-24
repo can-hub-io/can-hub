@@ -872,7 +872,7 @@ pub fn decode_bridge_list_reply(buffer: &[u8]) -> Result<Page<BridgeEntry>, Deco
     })
 }
 
-/// ADMIN_GROUP_LIST_REPLY (8 + count * 2616). Entry layout (entry-relative):
+/// ADMIN_GROUP_LIST_REPLY (8 + count * 3640). Entry layout (entry-relative):
 /// name[32] @0, filter_count @32, member_count @33, filters[16] @36,
 /// forwarded u64 @168, dropped u64 @176, members[16] @184, each 216 bytes:
 /// endpoint @0, state @144 (bit 0 online), direction @145, filter_count @146,

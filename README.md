@@ -48,16 +48,23 @@ to socketcand and cannelloni.
 ## Quickstart
 
 ```sh
-# hub host (defaults: quic://7227 UDP, tls://7227 TCP, local unix socket)
+# hub host (or `sudo apt install can-hub`, which runs it as a service)
 can-hub
 
 # device — identity auto-generated, hub pinned on first contact
 can-hub-agent --connect quic://hub.example.com:7227 --name truck42 can0 can1
 
 # anywhere
-can-hub-client --connect tls://hub.example.com:7227 list
-can-hub-client --connect tls://hub.example.com:7227 dump truck42/can0
-can-hub-client --connect tls://hub.example.com:7227 send truck42/can0 123#DEADBEEF
+can-hub-client --connect quic://hub.example.com:7227 list
+can-hub-client --connect quic://hub.example.com:7227 dump truck42/can0
+```
+
+Remote clients can read but not write until the hub grants it:
+
+```sh
+can-hub-client --show-identity                        # on the client: its fingerprint
+sudo can-hub-cli acl add <fingerprint> 'truck42/*' rw   # on the hub host
+can-hub-client --connect quic://hub.example.com:7227 send truck42/can0 123#DEADBEEF
 ```
 
 No CAN hardware? The [quick start](doc/quick-start.md) runs the same thing
