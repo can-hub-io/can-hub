@@ -50,6 +50,7 @@ describe("TWAI adapter", []() {
             expect(wakeups).toBe(1u);
             expect(delivered.size()).toBe(1u);
             expect(delivered[0].can_id).toBe(0x123u);
+            expect(delivered[0].route_flags).toBe(0);
             expect(delivered[0].payload[1]).toBe(0xAD);
         });
 
@@ -60,6 +61,7 @@ describe("TWAI adapter", []() {
             drain();
 
             expect(delivered.size()).toBe(1u);
+            expect(delivered[0].route_flags).toBe(FRAME_ROUTE_FLAG_ECHO);
             expect(delivered[0].payload_length).toBe(64);
             expect(delivered[0].frame_flags & (FRAME_FLAG_FD | FRAME_FLAG_BRS)).toBe(FRAME_FLAG_FD | FRAME_FLAG_BRS);
         });
