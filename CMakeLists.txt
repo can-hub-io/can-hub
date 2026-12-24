@@ -64,6 +64,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
         src/protocol/subscribe_message.c
         src/protocol/interface_name.c
         src/protocol/interface_status_message.c
+        src/protocol/frame_demand_message.c
         src/protocol/ifconfig_message.c
         src/protocol/txn_message.c
         src/protocol/txn_steps_message.c
@@ -156,6 +157,7 @@ set(COMMON_SOURCES
     src/protocol/subscribe_message.c
     src/protocol/ifconfig_message.c
     src/protocol/interface_status_message.c
+    src/protocol/frame_demand_message.c
     src/protocol/interface_name.c
     src/protocol/txn_message.c
     src/protocol/txn_steps_message.c

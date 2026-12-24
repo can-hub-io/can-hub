@@ -53,6 +53,7 @@ typedef struct {
     BridgeTarget bridge_targets[BRIDGE_TARGETS_MAX];
     PeerDirectory directory;
     SubscriberIndex subscribers;
+    bool frame_demand_stale;
     HubMetrics metrics;
     PendingIfconfig pending_ifconfig[BROKER_PENDING_IFCONFIG_MAX];
     TransactionTable transactions;

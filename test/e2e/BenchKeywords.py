@@ -736,6 +736,16 @@ class BenchKeywords:
         server.exec("tc", "qdisc", "replace", "dev", interface, "root", "tbf",
                     "rate", rate, "burst", "2kb", "latency", "20ms", check=False)
 
+    @keyword("Wait Until ${hub} Counts ${count} Frames On ${name}")
+    def wait_frames_counted(self, hub, count, name, timeout=10):
+        deadline = time.monotonic() + float(timeout)
+        while time.monotonic() < deadline:
+            counted = {f"{row.agent}/{row.interface}": row.frames for row in hub.interfaces()}
+            if counted.get(name) == int(count):
+                return
+            time.sleep(0.2)
+        raise AssertionError(f"the hub counts {counted}, expected {count} on {name}")
+
     @keyword("TX Dropped On ${hub} For ${name}")
     def tx_dropped_on(self, hub, name):
         agent, _, interface = name.partition("/")

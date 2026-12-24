@@ -19,6 +19,9 @@ agent.
 - Captures every frame on the exported buses, stamped with the time the kernel
   received it, and ships it to the hub; injects frames the hub forwards from authorized
   clients.
+- Sends the frames of a bus only while something needs them: a client that has
+  it open, or a bridge or group that takes frames from it. With nobody
+  listening it only reports how many frames it saw, once a second.
 - Injected frames are confirmed by their **bus echo**: subscribers see an
   injection only once it actually reached the wire, in real bus order. If
   the TX fails, nobody is lied to.

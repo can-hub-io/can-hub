@@ -8,6 +8,7 @@
 #include "hub/domain/hub_peer.h"
 #include "protocol/admin_message.h"
 #include "protocol/error_message.h"
+#include "protocol/frame_demand_message.h"
 #include "protocol/frame_message.h"
 #include "protocol/hello_message.h"
 #include "protocol/ifconfig_message.h"
@@ -148,6 +149,10 @@ static const char *unknownAgentDetail(const Broker *self);
 static void detachAgent(Broker *self, uint32_t agent_peer_id);
 static void reattachClientsToAgent(Broker *self, uint32_t agent_peer_id);
 static void refreshSubscriptions(Broker *self, HubPeer *client);
+static void announceFrameDemand(Broker *self);
+static void announceInterfaceDemand(Broker *self, const InterfaceEntry *entry);
+static bool framesNeeded(Broker *self, const InterfaceEntry *entry);
+static BridgeEndpoint endpointOf(const InterfaceEntry *entry);
 static void detachInterface(Broker *self, const InterfaceEntry *entry);
 static void reattachInterface(Broker *self, const InterfaceEntry *entry);
 static void sendControl(Broker *self, HubPeer *peer, const uint8_t *encoded, size_t encoded_size);
@@ -329,6 +334,9 @@ void Broker_Tick(Broker *self, uint64_t now_us)
     uint16_t i;
 
     self->now_us = now_us;
+    if (self->frame_demand_stale) {
+        announceFrameDemand(self);
+    }
     expirePendingIfconfigs(self, now_us);
     if (!TransactionTable_IsEmpty(&self->transactions)) {
         expireTransactions(self, now_us);
@@ -720,6 +728,7 @@ static void handleRegister(Broker *self, HubPeer *peer, const MessageHeader *hea
     HubPeer_SetAgentName(peer, registration.agent_name);
     RejectedPeers_Forget(&self->rejected_peers, peer);
     reattachClientsToAgent(self, peer->peer_id);
+    self->frame_demand_stale = true;
 }
 
 static void handleList(Broker *self, HubPeer *peer, const MessageHeader *header, const uint8_t *payload)
@@ -1363,6 +1372,7 @@ static uint8_t applyBridgeRoute(Broker *self, const BridgeRoute *route)
     }
 
     BridgeRoutes_Set(&self->bridges, route);
+    self->frame_demand_stale = true;
 
     return ADMIN_BRIDGE_STATUS_OK;
 }
@@ -1377,6 +1387,7 @@ static uint8_t removeBridgeRoute(Broker *self, const BridgeEndpoint *source, con
     }
 
     BridgeRoutes_Remove(&self->bridges, source, destination);
+    self->frame_demand_stale = true;
 
     return ADMIN_BRIDGE_STATUS_OK;
 }
@@ -1534,6 +1545,7 @@ static uint8_t removeGroup(Broker *self, const char *name)
 
     closeGroupInterface(self, name);
     BridgeGroups_Remove(&self->groups, name);
+    self->frame_demand_stale = true;
 
     return ADMIN_BRIDGE_STATUS_OK;
 }
@@ -1556,6 +1568,7 @@ static uint8_t joinGroup(Broker *self, const char *name, const BridgeGroupMember
     }
 
     BridgeGroups_Join(&self->groups, name, member);
+    self->frame_demand_stale = true;
 
     return ADMIN_BRIDGE_STATUS_OK;
 }
@@ -1572,6 +1585,7 @@ static uint8_t leaveGroup(Broker *self, const char *name, const BridgeEndpoint *
     }
 
     BridgeGroups_Leave(&self->groups, name, member);
+    self->frame_demand_stale = true;
 
     return ADMIN_BRIDGE_STATUS_OK;
 }
@@ -1768,10 +1782,7 @@ static uint16_t bridgeFrame(Broker *self, const HubPeer *source_agent, const Fra
         return 0;
     }
 
-    memset(&origin, 0, sizeof(origin));
-    memcpy(origin.agent_name, source->agent_name, sizeof(origin.agent_name));
-    memcpy(origin.interface_name, source->interface_name, sizeof(origin.interface_name));
-
+    origin = endpointOf(source);
     count = BridgeTargets_Collect(&self->bridges, &self->groups, &origin, frame->can_id, self->bridge_targets);
     for(i=0; i<count; i++) {
         bridgeInto(self, &self->bridge_targets[i], frame);
@@ -1864,6 +1875,12 @@ static void handleInterfaceStatus(Broker *self, HubPeer *peer, const MessageHead
             peer->peer_id,
             status.entries[i].channel,
             status.entries[i].tx_dropped
+        );
+        InterfaceRegistry_SetFramesWithheld(
+            &self->registry,
+            peer->peer_id,
+            status.entries[i].channel,
+            status.entries[i].frames_withheld
         );
         InterfaceRegistry_ApplyAdvertisedRate(
             &self->registry,
@@ -2183,6 +2200,7 @@ static void releasePeer(Broker *self, HubPeer *peer)
 
     releasePendingIfconfig(self, peer_id);
     SubscriberIndex_DropPeer(&self->subscribers, PeerDirectory_SlotOf(&self->directory, peer));
+    self->frame_demand_stale = true;
     PeerDirectory_Release(&self->directory, peer_id);
 }
 
@@ -2313,6 +2331,7 @@ static void refreshSubscriptions(Broker *self, HubPeer *client)
     uint8_t binding_index;
 
     SubscriberIndex_DropPeer(&self->subscribers, peer_slot);
+    self->frame_demand_stale = true;
 
     for(binding_index=0; binding_index<CLIENT_SESSION_BINDINGS_MAX; binding_index++) {
         binding = ClientSession_BindingAt(&client->session, binding_index);
@@ -2324,6 +2343,66 @@ static void refreshSubscriptions(Broker *self, HubPeer *client)
             SubscriberIndex_Subscribe(&self->subscribers, InterfaceRegistry_SlotOf(&self->registry, entry), peer_slot, binding_index);
         }
     }
+}
+
+/*
+ * Whatever changes who reads an interface only marks the demand stale; the
+ * tick that closes the same wakeup tells the agents what changed.
+ */
+static void announceFrameDemand(Broker *self)
+{
+    const InterfaceEntry *entry;
+    uint32_t entry_index;
+
+    self->frame_demand_stale = false;
+    for(entry_index=0; entry_index<INTERFACE_REGISTRY_MAX; entry_index++) {
+        entry = &self->registry.entries[entry_index];
+        if (entry->in_use && !InterfaceEntry_IsVirtual(entry)) {
+            announceInterfaceDemand(self, entry);
+        }
+    }
+}
+
+static void announceInterfaceDemand(Broker *self, const InterfaceEntry *entry)
+{
+    HubPeer *agent = PeerDirectory_Find(&self->directory, entry->agent_peer_id);
+    FrameDemandMessage demand;
+    uint8_t encoded[CONTROL_BUFFER_SIZE];
+
+    if (agent == NULL || !(agent->capabilities & HELLO_CAP_FRAME_DEMAND)) {
+        return;
+    }
+    demand.channel = entry->agent_channel;
+    demand.needed = framesNeeded(self, entry);
+    if (demand.needed == !entry->frames_unneeded) {
+        return;
+    }
+
+    InterfaceRegistry_SetFramesNeeded(&self->registry, entry->interface_id, demand.needed);
+    sendControl(self, agent, encoded, FrameDemandMessage_Encode(&demand, encoded, sizeof(encoded)));
+}
+
+static bool framesNeeded(Broker *self, const InterfaceEntry *entry)
+{
+    BridgeEndpoint endpoint = endpointOf(entry);
+    uint16_t subscriber;
+
+    if (SubscriberIndex_First(&self->subscribers, InterfaceRegistry_SlotOf(&self->registry, entry), &subscriber)) {
+        return true;
+    }
+
+    return BridgeTargets_TakeFrom(&self->bridges, &self->groups, &endpoint);
+}
+
+static BridgeEndpoint endpointOf(const InterfaceEntry *entry)
+{
+    BridgeEndpoint endpoint;
+
+    memset(&endpoint, 0, sizeof(endpoint));
+    memcpy(endpoint.agent_name, entry->agent_name, sizeof(endpoint.agent_name));
+    memcpy(endpoint.interface_name, entry->interface_name, sizeof(endpoint.interface_name));
+
+    return endpoint;
 }
 
 static void detachInterface(Broker *self, const InterfaceEntry *entry)

@@ -36,6 +36,17 @@ bool BridgeGroup_HasMember(const BridgeGroup *group, const BridgeEndpoint *membe
     return memberIndex(group, member, &index);
 }
 
+bool BridgeGroup_TakesFrom(const BridgeGroup *group, const BridgeEndpoint *source)
+{
+    uint8_t index;
+
+    if (!memberIndex(group, source, &index)) {
+        return false;
+    }
+
+    return group->members[index].direction != kBRIDGE_MEMBER_RECEIVES;
+}
+
 bool BridgeGroup_Carries(const BridgeGroup *group, const BridgeEndpoint *source, uint32_t can_id)
 {
     const BridgeGroupMember *member;

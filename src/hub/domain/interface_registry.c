@@ -275,6 +275,29 @@ void InterfaceRegistry_SetTxDropped(
     }
 }
 
+void InterfaceRegistry_SetFramesWithheld(
+    InterfaceRegistry *self,
+    uint32_t agent_peer_id,
+    uint8_t agent_channel,
+    uint64_t frames_withheld
+)
+{
+    InterfaceEntry *entry = findMutableByAgentChannel(self, agent_peer_id, agent_channel);
+
+    if (entry != NULL) {
+        entry->frames_withheld = frames_withheld;
+    }
+}
+
+void InterfaceRegistry_SetFramesNeeded(InterfaceRegistry *self, uint32_t interface_id, bool needed)
+{
+    InterfaceEntry *entry = findMutableById(self, interface_id);
+
+    if (entry != NULL) {
+        entry->frames_unneeded = !needed;
+    }
+}
+
 void InterfaceRegistry_ApplyAdvertisedRate(
     InterfaceRegistry *self,
     uint32_t agent_peer_id,
