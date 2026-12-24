@@ -42,10 +42,13 @@ static uint8_t received_type;
 static uint32_t frames_after_one_turn;
 static ssize_t received_while_corked;
 static ssize_t received_after_uncork;
+static bool answers;
 
 static void startTcp(void);
 static void startUnix(void);
 static void stopTransport(void);
+static void abandonSocket(void);
+static void askWhetherSocketAnswers(void);
 static uint16_t listenPort(void);
 static int32_t connectTcp(void);
 static int32_t connectUnix(void);
@@ -209,6 +212,29 @@ describe("TcpServerTransport over unix", []() {
         expect(recorded.last_local).toBe(true);
         expect(recorded.last_had_origin).toBe(false);
     });
+
+    it("tells that its socket answers", []() {
+        askWhetherSocketAnswers();
+
+        expect(answers).toBe(true);
+    });
+
+    it("tells that the socket left by a dead hub does not answer", []() {
+        abandonSocket();
+
+        askWhetherSocketAnswers();
+
+        expect(answers).toBe(false);
+    });
+
+    it("takes over the socket left by a dead hub", []() {
+        abandonSocket();
+
+        startUnix();
+        askWhetherSocketAnswers();
+
+        expect(answers).toBe(true);
+    });
 });
 
 static void startTcp(void)
@@ -248,6 +274,16 @@ static void stopTransport(void)
     }
     close(TcpServerTransport_ListenFd(&transport));
     unlink(UNIX_SOCKET_PATH);
+}
+
+static void abandonSocket(void)
+{
+    close(TcpServerTransport_ListenFd(&transport));
+}
+
+static void askWhetherSocketAnswers(void)
+{
+    answers = TcpServerTransport_UnixSocketAnswers(UNIX_SOCKET_PATH);
 }
 
 static uint16_t listenPort(void)
