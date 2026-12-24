@@ -1,0 +1,27 @@
+name: site
+
+# can-hub.io renders these files at build time, so it has to be rebuilt when they change.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'doc/**'
+      - 'python/README.md'
+      - 'web/openapi.yaml'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger the Cloudflare Pages build
+        env:
+          DEPLOY_HOOK_URL: ${{ secrets.SITE_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$DEPLOY_HOOK_URL" ]; then
+              echo "::warning::SITE_DEPLOY_HOOK_URL is not set, can-hub.io keeps its current docs"
+              exit 0
+          fi
+          curl -sSf -o /dev/null --retry 3 -X POST "$DEPLOY_HOOK_URL"
