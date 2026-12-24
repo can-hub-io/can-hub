@@ -11,7 +11,7 @@ Binary protocol, little-endian. Two planes:
 - Control plane: reliable, ordered (QUIC bidirectional stream, or the TCP connection itself).
 - Data plane: unreliable, latest-wins by default (QUIC datagrams; over TCP it shares the control stream). CAN frame messages. A channel may opt in to **reliable** delivery at OPEN time (see [Reliable channels](#reliable-channels)): its frames move to a dedicated bidirectional QUIC stream — in-order and lossless — without head-of-line-blocking the lossy cyclic traffic.
 
-Design rules: every message has a fixed layout with fields at known offsets, naturally aligned (u32 on multiples of 4, u64 on multiples of 8, counting from the start of the message, header included), with explicit reserved padding zeroed by the sender. A 32-bit microcontroller agent decodes with a single bounds check and a packed-struct overlay — no parsing loops, no cursors. Strings are fixed-size char arrays, NUL-terminated and NUL-padded. Control messages are rare; their wire size does not matter. The only trailing variable parts in the whole protocol are the FRAME payload and the step records of TXN_STEPS, which are 8-byte aligned so each record's fields stay naturally aligned.
+Design rules: every message has a fixed layout with fields at known offsets, naturally aligned (u32 on multiples of 4, u64 on multiples of 8, counting from the start of the message, header included), with explicit reserved padding zeroed by the sender. A 32-bit microcontroller agent decodes with a single bounds check and a packed-struct overlay — no parsing loops, no cursors. Strings are fixed-size char arrays, NUL-terminated and NUL-padded. Control messages are rare; their wire size does not matter. Variable parts always trail the message and come in three kinds: arrays of fixed-size entries preceded by their count (SUBSCRIBE and the paginated replies), the FRAME payload, and the step records of TXN_STEPS, which are 8-byte aligned so each record's fields stay naturally aligned. Two fields break the alignment rule and have to be read bytewise: tx_dropped in INTERFACE_STATUS (8 bytes wide, aligned only to 4) and uptime_seconds in ADMIN_PEERS_REPLY.
 
 ## Message header (both planes)
 
@@ -300,7 +300,8 @@ INTERFACE_STATUS (total 456; agent -> hub, also hub -> client)
        +2  reserved u8[2]
        +4  advertised_rate u32 (nominal bus bits/s; 0 = unpaced)
        +8  credit u32 (agent's AIMD-measured sustainable rate)
-       +12 tx_dropped u64 (monotonic CAN-tx drops, ENOBUFS at the bus sink)
+       +12 tx_dropped u64 (monotonic CAN-tx drops, ENOBUFS at the bus sink;
+                     unaligned)
 @328 frames_withheld u64[16], in the order of the entries (frames kept by the
                      agent since it registered because nothing needed them, see
                      FRAME_DEMAND; an agent that does not count them ends the
@@ -317,7 +318,7 @@ data-plane egress to that interface to min(advertised, credit) (token bucket),
 parking the excess, and relays that rate to clients holding the interface open via
 the same message (entries addressed by the client's channel, advertised_rate = the
 rate the client should pace its writes to) so a client sheds excess at the source
-instead of overrunning the hub. flags is reserved for the reliability toggle.
+instead of overrunning the hub.
 
 FRAME_DEMAND (total 8; hub -> agent)
 @4   channel u8
@@ -418,7 +419,7 @@ ADMIN_PEERS_REPLY (total 8 + count * 272)
      +14  reserved u8[2]
      +16  agent_name char[128]      (agent name, or the client's HELLO label)
      +144 fingerprint_hex char[65]  (empty on plaintext transports)
-     +209 uptime_seconds u32        (seconds since this peer connected)
+     +209 uptime_seconds u32        (seconds since this peer connected; unaligned)
      +213 origin char[56]           (remote ip:port; empty for local peers)
      +269 reserved u8[3]
 
@@ -485,11 +486,6 @@ ADMIN_AGENTS_REPLY (total 8 + count * 204)
      +136 fingerprint_hex char[65]  (empty on plaintext transports)
      +201 reserved u8[3]
 
-ADMIN_CLIENTS (total 136)
-@4   offset u16        (pagination start index)
-@6   reserved u16
-@8   agent_name char[128]  (filter: only channels on this agent; empty = all)
-
 ADMIN_INTERFACES (total 8)
 @4   offset u16        (pagination start index)
 @6   reserved u16
@@ -510,6 +506,11 @@ ADMIN_INTERFACES_REPLY (total 8 + count * 168)
      +16  agent_name char[128]
      +144 interface_name char[16]
      +160 tx_dropped u64       (latest INTERFACE_STATUS value for the interface)
+
+ADMIN_CLIENTS (total 136)
+@4   offset u16        (pagination start index)
+@6   reserved u16
+@8   agent_name char[128]  (filter: only channels on this agent; empty = all)
 
 ADMIN_CLIENTS_REPLY (total 8 + count * 164)
 @4   count u8          (0-16 entries in this reply)
@@ -989,9 +990,9 @@ Then:
 - `isotp_flags` bit 0 (padding): every frame of up to 8 bytes the agent sends
   is filled to 8 with `isotp_padding`; without it each such frame is as short
   as its data allows. A longer CAN FD frame is always filled with
-  `isotp_padding` up to the next valid data length. Bit 1 (address byte): every frame the agent sends starts with
-  `isotp_tx_address`, and only frames on `isotp_response_id` starting with
-  `isotp_rx_address` belong to the answer (extended addressing: target and
+  `isotp_padding` up to the next valid data length. Bit 1 (address byte): every
+  frame the agent sends starts with `isotp_tx_address`, and only frames on
+  `isotp_response_id` starting with `isotp_rx_address` belong to the answer (extended addressing: target and
   source address; mixed addressing: the address extension, the same byte both
   ways). Bit 2 (CAN FD): the agent sends CAN FD frames with the data length
   `isotp_tx_data_length` (8, 12, 16, 20, 24, 32, 48 or 64), bit 3 with bit rate
@@ -1052,8 +1053,8 @@ released since the previous one reach a quarter of the window, or 10 ms after
 the first byte released since the previous one, so the pipe stays full without
 one message per step, and at least once a second while the transaction is
 active (the heartbeat, capability bit 3). Credit is explicit rather than left to
-the transport because over TCP/TLS the agent cannot stop reading the connection without stalling the control
-stream; over QUIC, stream flow control backs it up.
+the transport because over TCP/TLS the agent cannot stop reading the connection
+without stalling the control stream; over QUIC, stream flow control backs it up.
 
 **Starvation.** If the ring stays empty while the transaction is incomplete for
 longer than TXN_BEGIN `idle_timeout_ms` (an agent default of 5 s when zero),
@@ -1226,7 +1227,7 @@ This document specifies the can-hub wire protocol only. Foreign protocols are br
 
 ## Open questions
 
-- Version negotiation details and capability bits in HELLO.
-- Flow control / backpressure signalling on the data plane.
-- P2P phase 2: endpoint exchange messages (OFFER/ANSWER pattern).
+- How two peers with different protocol versions settle on one (capability bits
+  already cover optional features).
+- P2P: endpoint exchange messages between client and agent (#247).
 - Timestamp cost: u64 is the largest FRAME field. A u32 microsecond timestamp relative to a negotiated session base (wraps every ~71 min) would save 4 bytes per frame.

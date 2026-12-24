@@ -10,6 +10,16 @@ the hub's unix socket on one side, an HTTP server (REST API + embedded React
 SPA) towards browsers on the other. The hub accepts the admin role only on
 local transports, so `can-hub-web` must run **on the hub host**.
 
+Live shows the frames of a bus as they arrive, one row per CAN id or every
+frame, and highlights the bytes that just changed:
+
+![Live view of a bus: one row per CAN id with its data, period and count](images/web-live.png)
+
+Interfaces lists every exported bus with its traffic, and opens its
+configuration and permissions:
+
+![Interfaces view: three buses of two agents with subscribers and frame counts](images/web-interfaces.png)
+
 ## Install
 
 The `can-hub` Debian package ships it, enabled and started on loopback
