@@ -36,12 +36,16 @@
  * Each reliable stream therefore gets a large heap-allocated TX ring, handed to
  * its QuicControlChannel at open and freed on reset.
  */
+#ifndef QUIC_RELIABLE_TX_BUFFER_SIZE
 #define QUIC_RELIABLE_TX_BUFFER_SIZE (64 * 1024)
+#endif
 /* RX framer must hold a full stream flow-control window of received-but-not-yet-
  * relayed bytes: when the peer we relay to is full we stop draining and withhold
  * the sender's credit, so the sender can have up to its window buffered here
  * before it blocks. Sized >= INITIAL_MAX_STREAM_DATA so nothing is ever dropped. */
+#ifndef QUIC_RELIABLE_RX_BUFFER_SIZE
 #define QUIC_RELIABLE_RX_BUFFER_SIZE (64 * 1024)
+#endif
 
 typedef struct tquic_reliable_stream_s {
     QuicControlChannel stream;

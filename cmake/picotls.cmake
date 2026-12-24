@@ -9,11 +9,10 @@
 # exist by then; FetchContent alone would not be enough. Submodules (cifra,
 # micro-ecc) are required for the minicrypto binding.
 
-set(CAN_HUB_PICOTLS_COMMIT f07f1c8c68b237f1468bc1f1fe1b68aba3ff23b4)
 if(NOT DEFINED CAN_HUB_ROOT_DIR)
     set(CAN_HUB_ROOT_DIR "${CMAKE_SOURCE_DIR}")
 endif()
-set(CAN_HUB_PICOTLS_PREFIX "${CAN_HUB_ROOT_DIR}/build/picotls-src")
+include("${CMAKE_CURRENT_LIST_DIR}/picotls_source.cmake")
 set(CAN_HUB_PICOTLS_BUILD "${CMAKE_BINARY_DIR}/picotls-build")
 
 # picotls guards its POSIX includes with #ifndef _WINDOWS but its CMake build
@@ -129,35 +128,6 @@ endif()
 
 if(NOT EXISTS "${CAN_HUB_PICOTLS_BUILD}/libpicotls-core.a")
     message(STATUS "Building picotls ${CAN_HUB_PICOTLS_COMMIT}, one-off per build tree")
-
-    if(NOT EXISTS "${CAN_HUB_PICOTLS_PREFIX}/.git")
-        execute_process(
-            COMMAND git clone --recurse-submodules https://github.com/h2o/picotls.git "${CAN_HUB_PICOTLS_PREFIX}"
-            RESULT_VARIABLE _picotls_clone
-        )
-        if(NOT _picotls_clone EQUAL 0)
-            message(FATAL_ERROR "could not clone picotls")
-        endif()
-    endif()
-
-    # One execute_process per command: several COMMANDs in one call are a
-    # pipeline, so they run concurrently and fight over .git/index.lock, and
-    # RESULT_VARIABLE would only carry the last child's status.
-    execute_process(
-        COMMAND git -C "${CAN_HUB_PICOTLS_PREFIX}" checkout --quiet ${CAN_HUB_PICOTLS_COMMIT}
-        RESULT_VARIABLE _picotls_checkout
-    )
-    if(NOT _picotls_checkout EQUAL 0)
-        message(FATAL_ERROR "could not check out picotls ${CAN_HUB_PICOTLS_COMMIT}")
-    endif()
-
-    execute_process(
-        COMMAND git -C "${CAN_HUB_PICOTLS_PREFIX}" submodule update --init --recursive
-        RESULT_VARIABLE _picotls_submodules
-    )
-    if(NOT _picotls_submodules EQUAL 0)
-        message(FATAL_ERROR "could not update the picotls submodules")
-    endif()
 
     # The nested build has to be told it is cross-compiling, or it probes the
     # host and picks up host headers and host feature detection.

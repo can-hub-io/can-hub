@@ -49,6 +49,21 @@ jobs:
           path: build/x86_64/release/can-hub*
           retention-days: 7
 
+  esp32:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    strategy:
+      matrix:
+        target: [esp32s3, esp32c5]
+    steps:
+      - uses: actions/checkout@v4
+      - name: build the example firmware
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          . "$IDF_PATH/export.sh"
+          idf.py -C esp-idf/examples/agent -DIDF_TARGET=${{ matrix.target }} build
+
   # Installed the way it ships, library bundled into canhub/, so the suite runs
   # against what a user gets rather than a path in an environment variable.
   python:

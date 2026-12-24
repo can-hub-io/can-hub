@@ -16,7 +16,9 @@
 
 #define QUIC_HOST_MAX 256
 #define QUIC_PORT_TEXT_MAX 16
+#ifndef QUIC_CLIENT_DATAGRAM_SLOTS
 #define QUIC_CLIENT_DATAGRAM_SLOTS 1024
+#endif
 
 /*
  * QUIC client adapter for the agent: implements TransportPort over ngtcp2.
