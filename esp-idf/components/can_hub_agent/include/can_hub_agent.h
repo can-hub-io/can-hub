@@ -13,7 +13,10 @@ extern "C" {
  *
  * Bring the network and NVS up, call CanHubAgent_Start, then CanHubAgent_Poll
  * in a loop. Start and Poll belong to one task, whose core, priority and stack
- * (32 KB) are the caller's choice; the agent creates no task of its own.
+ * (32 KB) are the caller's choice; the agent creates no task of its own. Poll
+ * returns once there was work to do, a CAN frame or a datagram among it, and
+ * after wait_ms at the latest. Its waits are as fine as the FreeRTOS tick: run
+ * it at 1000 Hz.
  *
  * The hub is pinned by hub_fingerprint, the SHA-256 of its certificate in
  * lowercase hex. The agent's identity is minted on the first start and kept in
