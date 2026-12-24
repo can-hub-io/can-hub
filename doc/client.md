@@ -199,3 +199,9 @@ Frames and query results print to stdout; diagnostics go to stderr, so piping
 `dump` output is unaffected. Tune the stderr verbosity with `--log-level
 error|warn|info|debug` (default `info`) or the `CAN_HUB_LOG` environment
 variable.
+
+`the kernel is dropping QUIC packets` means frames arrive faster than the
+client reads and its UDP receive buffer is full, so a lossy channel misses
+them. The line says how to raise the limit on the client's host; see
+[UDP receive buffer](hub.md#udp-receive-buffer). `--reliable` recovers them at
+the cost of latency.

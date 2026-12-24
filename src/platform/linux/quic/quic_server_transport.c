@@ -23,9 +23,6 @@
 
 #define UDP_PACKET_BUFFER_SIZE 1452
 #define UDP_PACKETS_PER_EVENT_MAX 32
-#define UDP_SOCKET_BUFFER_BYTES (4 * 1024 * 1024)
-#define KERNEL_BUFFER_OVERHEAD_FACTOR 2
-#define BYTES_PER_KIB 1024
 #define DCID_NOT_REMEMBERED 0
 #define DCID_HASH_SEED 2166136261
 #define DCID_HASH_PRIME 16777619
@@ -71,16 +68,6 @@ static void makePacketPath(
     ngtcp2_path *path
 );
 static void followValidatedPath(QuicServerPeer *peer);
-static ssize_t receivePacket(
-    QuicServerTransport *self,
-    uint8_t *packet,
-    size_t packet_size,
-    struct sockaddr_storage *address,
-    socklen_t *address_length
-);
-static void captureReceiveOverflows(QuicServerTransport *self, struct msghdr *message);
-static void warnReceiveOverflow(const QuicServerTransport *self);
-static uint32_t grantedReceiveBufferBytes(int32_t udp_fd);
 static void dispatchPacket(
     QuicServerTransport *self,
     const uint8_t *packet,
@@ -137,7 +124,6 @@ bool QuicServerTransport_Init(
     socklen_t address_length;
     int32_t address_family;
     int32_t buffer_bytes;
-    int32_t report_overflows = 1;
 
     memset(self, 0, sizeof(*self));
     self->port.context = self;
@@ -162,10 +148,9 @@ bool QuicServerTransport_Init(
         return false;
     }
 
-    buffer_bytes = UDP_SOCKET_BUFFER_BYTES;
-    setsockopt(self->udp_fd, SOL_SOCKET, SO_RCVBUF, &buffer_bytes, sizeof(buffer_bytes));
+    buffer_bytes = QUIC_UDP_SOCKET_BUFFER_BYTES;
+    QuicUdpReceiver_Watch(&self->receiver, self->udp_fd);
     setsockopt(self->udp_fd, SOL_SOCKET, SO_SNDBUF, &buffer_bytes, sizeof(buffer_bytes));
-    setsockopt(self->udp_fd, SOL_SOCKET, SO_RXQ_OVFL, &report_overflows, sizeof(report_overflows));
 
     if (!ListenEndpoint_BuildSockaddr(address_family, bind_address, port, &address, &address_length)) {
         return false;
@@ -205,7 +190,14 @@ void QuicServerTransport_OnUdpReadable(QuicServerTransport *self)
 
     self->serving = true;
     for(packets=0; packets<UDP_PACKETS_PER_EVENT_MAX; packets++) {
-        bytes_received = receivePacket(self, packet, sizeof(packet), &peer_address, &peer_address_length);
+        bytes_received = QuicUdpReceiver_ReceiveFrom(
+            &self->receiver,
+            self->udp_fd,
+            packet,
+            sizeof(packet),
+            &peer_address,
+            &peer_address_length
+        );
         if (bytes_received <= 0) {
             break;
         }
@@ -296,7 +288,7 @@ void QuicServerTransport_CloseAll(QuicServerTransport *self)
 
 uint32_t QuicServerTransport_ReceiveOverflows(const QuicServerTransport *self)
 {
-    return self->receive_overflows;
+    return QuicUdpReceiver_Dropped(&self->receiver);
 }
 
 /* ---------- private: hub transport port ---------- */
@@ -742,81 +734,6 @@ static void followValidatedPath(QuicServerPeer *peer)
 }
 
 /* ---------- private: egress ---------- */
-
-static ssize_t receivePacket(
-    QuicServerTransport *self,
-    uint8_t *packet,
-    size_t packet_size,
-    struct sockaddr_storage *address,
-    socklen_t *address_length
-)
-{
-    uint8_t control_buffer[CMSG_SPACE(sizeof(uint32_t))];
-    struct iovec io_vector = { packet, packet_size };
-    struct msghdr message;
-    ssize_t bytes_received;
-
-    memset(&message, 0, sizeof(message));
-    message.msg_name = address;
-    message.msg_namelen = sizeof(*address);
-    message.msg_iov = &io_vector;
-    message.msg_iovlen = 1;
-    message.msg_control = control_buffer;
-    message.msg_controllen = sizeof(control_buffer);
-
-    bytes_received = recvmsg(self->udp_fd, &message, 0);
-    if (bytes_received > 0) {
-        *address_length = message.msg_namelen;
-        captureReceiveOverflows(self, &message);
-    }
-
-    return bytes_received;
-}
-
-static void captureReceiveOverflows(QuicServerTransport *self, struct msghdr *message)
-{
-    bool overflowed_before = self->receive_overflows != 0;
-    struct cmsghdr *control_message;
-
-    for(control_message=CMSG_FIRSTHDR(message); control_message!=NULL; control_message=CMSG_NXTHDR(message, control_message)) {
-        if (control_message->cmsg_level == SOL_SOCKET && control_message->cmsg_type == SO_RXQ_OVFL) {
-            memcpy(&self->receive_overflows, CMSG_DATA(control_message), sizeof(self->receive_overflows));
-        }
-    }
-
-    if (!overflowed_before && self->receive_overflows != 0) {
-        warnReceiveOverflow(self);
-    }
-}
-
-static void warnReceiveOverflow(const QuicServerTransport *self)
-{
-    uint32_t granted_bytes = grantedReceiveBufferBytes(self->udp_fd);
-
-    if (granted_bytes >= UDP_SOCKET_BUFFER_BYTES) {
-        LOG_WARN("the kernel is dropping QUIC packets: they arrive faster than the hub reads them");
-        return;
-    }
-
-    LOG_WARN(
-        "the kernel is dropping QUIC packets: it granted a %" PRIu32 " KiB receive buffer of the %d KiB requested; "
-        "raise the sysctl net.core.rmem_max to %d and restart the hub",
-        granted_bytes / BYTES_PER_KIB,
-        UDP_SOCKET_BUFFER_BYTES / BYTES_PER_KIB,
-        UDP_SOCKET_BUFFER_BYTES
-    );
-}
-
-/* The kernel reports twice the size it granted, to count its own overhead. */
-static uint32_t grantedReceiveBufferBytes(int32_t udp_fd)
-{
-    int32_t reported_bytes = 0;
-    socklen_t size = sizeof(reported_bytes);
-
-    getsockopt(udp_fd, SOL_SOCKET, SO_RCVBUF, &reported_bytes, &size);
-
-    return (uint32_t)reported_bytes / KERNEL_BUFFER_OVERHEAD_FACTOR;
-}
 
 static void dispatchPacket(
     QuicServerTransport *self,

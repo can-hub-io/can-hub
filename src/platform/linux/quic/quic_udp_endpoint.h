@@ -10,6 +10,8 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 
+#include "platform/linux/quic/quic_udp_receiver.h"
+
 /*
  * UDP socket + ngtcp2 expiry timer for one QUIC connection. Both fds are
  * non-blocking. The timer fd is stable for the transport lifetime; the udp fd
@@ -26,6 +28,7 @@ typedef struct {
     struct sockaddr_storage remote_address;
     socklen_t remote_address_length;
     bool gso_unsupported;
+    QuicUdpReceiver receiver;
 } QuicUdpEndpoint;
 
 bool QuicUdpEndpoint_Open(QuicUdpEndpoint *self);

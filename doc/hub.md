@@ -208,6 +208,10 @@ sudo sysctl --system
 sudo systemctl restart can-hub
 ```
 
+Agents and clients read from the same kind of buffer and log the same warning.
+The limit belongs to the machine that logs it, so raise it there and restart
+that process.
+
 ## Limits
 
 - 512 peers at once (agents, clients and admin sessions together); the

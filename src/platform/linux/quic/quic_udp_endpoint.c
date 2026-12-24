@@ -10,10 +10,9 @@
 #include <sys/socket.h>
 #include <sys/timerfd.h>
 
-#define UDP_SOCKET_BUFFER_BYTES (4 * 1024 * 1024)
 #define NO_DESCRIPTOR (-1)
 
-static int32_t openSocket(int32_t *address_family);
+static int32_t openSocket(QuicUdpEndpoint *self);
 static void closeDescriptor(int32_t *fd);
 
 /* ---------- public ---------- */
@@ -21,7 +20,7 @@ static void closeDescriptor(int32_t *fd);
 bool QuicUdpEndpoint_Open(QuicUdpEndpoint *self)
 {
     memset(self, 0, sizeof(*self));
-    self->udp_fd = openSocket(&self->address_family);
+    self->udp_fd = openSocket(self);
     self->timer_fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK);
     if (self->udp_fd >= 0 && self->timer_fd >= 0) {
         return true;
@@ -42,7 +41,7 @@ bool QuicUdpEndpoint_ReopenSocket(QuicUdpEndpoint *self)
 {
     int32_t previous_fd = self->udp_fd;
 
-    self->udp_fd = openSocket(&self->address_family);
+    self->udp_fd = openSocket(self);
     if (previous_fd >= 0) {
         close(previous_fd);
     }
@@ -100,7 +99,7 @@ void QuicUdpEndpoint_SendSegmented(QuicUdpEndpoint *self, const uint8_t *data, s
 
 ssize_t QuicUdpEndpoint_Receive(QuicUdpEndpoint *self, uint8_t *buffer, size_t buffer_size)
 {
-    return recv(self->udp_fd, buffer, buffer_size, 0);
+    return QuicUdpReceiver_Receive(&self->receiver, self->udp_fd, buffer, buffer_size);
 }
 
 void QuicUdpEndpoint_MakePath(QuicUdpEndpoint *self, ngtcp2_path *path)
@@ -141,26 +140,26 @@ void QuicUdpEndpoint_ClearTimerEvent(QuicUdpEndpoint *self)
 
 /* ---------- private ---------- */
 
-static int32_t openSocket(int32_t *address_family)
+static int32_t openSocket(QuicUdpEndpoint *self)
 {
-    int32_t buffer_bytes = UDP_SOCKET_BUFFER_BYTES;
+    int32_t buffer_bytes = QUIC_UDP_SOCKET_BUFFER_BYTES;
     int32_t dual_stack = 0;
     int32_t fd;
 
-    *address_family = AF_INET6;
+    self->address_family = AF_INET6;
     fd = socket(AF_INET6, SOCK_DGRAM | SOCK_NONBLOCK, 0);
     if (fd < 0) {
-        *address_family = AF_INET;
+        self->address_family = AF_INET;
         fd = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0);
     }
     if (fd < 0) {
         return fd;
     }
-    if (*address_family == AF_INET6) {
+    if (self->address_family == AF_INET6) {
         setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &dual_stack, sizeof(dual_stack));
     }
 
-    setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &buffer_bytes, sizeof(buffer_bytes));
+    QuicUdpReceiver_Watch(&self->receiver, fd);
     setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &buffer_bytes, sizeof(buffer_bytes));
 
     return fd;

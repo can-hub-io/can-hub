@@ -117,3 +117,7 @@ reconnecting in <n>s`. Diagnostics go to stderr at four levels — `error`,
 `warn`, `info`, `debug`; set the verbosity with `--log-level <level>` (default
 `info`) or the `CAN_HUB_LOG` environment variable, the flag wins. Under systemd
 the lines carry a syslog priority prefix for `journalctl -p`.
+
+`the kernel is dropping QUIC packets` means the hub sends faster than the agent
+reads and the UDP receive buffer is full. The line says how to raise the limit;
+see [UDP receive buffer](hub.md#udp-receive-buffer).
