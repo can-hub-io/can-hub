@@ -19,7 +19,7 @@
  * bandwidth-delay product. The per-stream window matches the reliable TX ring;
  * the connection window covers several concurrent reliable streams. */
 #define INITIAL_MAX_DATA (1024 * 1024)
-#define INITIAL_MAX_STREAM_DATA (64 * 1024)
+#define INITIAL_MAX_STREAM_DATA QUIC_RELIABLE_RX_BUFFER_SIZE
 #define CONTROL_STREAM_COUNT 1
 #define INITIAL_MAX_STREAMS_BIDI (QUIC_RELIABLE_STREAMS_MAX + CONTROL_STREAM_COUNT)
 #define STREAM_REFUSED_ERROR_CODE 1

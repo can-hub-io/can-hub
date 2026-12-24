@@ -1,0 +1,16 @@
+menu "can-hub agent buffers"
+    config CAN_HUB_TRANSACTION_WINDOW
+        int "Transaction steps buffered on the device, in bytes"
+        range 4096 262144
+        default 8192
+
+    config CAN_HUB_STREAM_BUFFER
+        int "Buffer of each reliable channel, in bytes and per direction"
+        range 8192 65536
+        default 8192
+
+    config CAN_HUB_DATAGRAM_SLOTS
+        int "Frames kept while the network cannot take them"
+        range 16 1024
+        default 64
+endmenu

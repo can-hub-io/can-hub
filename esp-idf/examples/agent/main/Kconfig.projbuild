@@ -1,0 +1,33 @@
+menu "can-hub agent example"
+    config EXAMPLE_HUB_HOST
+        string "Hub host"
+        default "192.168.1.10"
+
+    config EXAMPLE_HUB_PORT
+        string "Hub QUIC port"
+        default "7227"
+
+    config EXAMPLE_HUB_FINGERPRINT
+        string "SHA-256 fingerprint of the hub's certificate, lowercase hex"
+
+    config EXAMPLE_AGENT_NAME
+        string "Agent name"
+        default "esp32"
+
+    config EXAMPLE_CAN_TX_GPIO
+        int "CAN TX GPIO"
+        default 4
+
+    config EXAMPLE_CAN_RX_GPIO
+        int "CAN RX GPIO"
+        default 5
+
+    config EXAMPLE_CAN_BITRATE
+        int "CAN bitrate"
+        default 500000
+
+    config EXAMPLE_CAN_DATA_BITRATE
+        int "CAN FD data bitrate, 0 for classic CAN"
+        depends on SOC_TWAI_FD_SUPPORTED
+        default 2000000
+endmenu

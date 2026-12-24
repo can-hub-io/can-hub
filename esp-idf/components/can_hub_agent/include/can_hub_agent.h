@@ -1,0 +1,48 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/*
+ * can-hub agent for ESP32 chips: exports the on-chip CAN controllers to a hub
+ * over QUIC. There is one agent per chip.
+ *
+ * Bring the network and NVS up, call CanHubAgent_Start, then CanHubAgent_Poll
+ * in a loop. Start and Poll belong to one task, whose core, priority and stack
+ * (32 KB) are the caller's choice; the agent creates no task of its own.
+ *
+ * The hub is pinned by hub_fingerprint, the SHA-256 of its certificate in
+ * lowercase hex. The agent's identity is minted on the first start and kept in
+ * NVS; CanHubAgent_Fingerprint gives the one to authorize on the hub.
+ */
+
+typedef struct {
+    const char *name;
+    int32_t tx_gpio;
+    int32_t rx_gpio;
+    uint32_t bitrate;
+    uint32_t data_bitrate; /* 0 for classic CAN; anything else needs a CAN FD controller */
+} CanHubAgentBus;
+
+typedef struct {
+    const char *hub_host;
+    const char *hub_port;
+    const char *hub_fingerprint;
+    const char *agent_name;
+    const CanHubAgentBus *buses;
+    uint8_t bus_count;
+} CanHubAgentConfig;
+
+bool CanHubAgent_Start(const CanHubAgentConfig *config);
+void CanHubAgent_Poll(uint32_t wait_ms);
+bool CanHubAgent_IsConnected(void);
+const char *CanHubAgent_Fingerprint(void);
+uint32_t CanHubAgent_FramesDropped(void);
+
+#ifdef __cplusplus
+}
+#endif
