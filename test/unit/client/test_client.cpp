@@ -314,6 +314,18 @@ describe("client", []() {
         expect(result).toBe(kCLIENT_SEND_SENT);
     });
 
+    it("tells a full send buffer apart from a channel that cannot send", []() {
+        FrameMessage frame;
+
+        Client_OpenById(&client, TEST_INTERFACE_ID, OPEN_FLAG_WANT_WRITE);
+        connect();
+        feedOpenAck(OPEN_STATUS_OK, 9);
+        memset(&frame, 0, sizeof(frame));
+        hub.frame_result = false;
+
+        expect(Client_SendFrame(&client, &frame, 0)).toBe(kCLIENT_SEND_NO_ROOM);
+    });
+
     it("refuses to send frames before the channel is open", []() {
         FrameMessage frame;
 

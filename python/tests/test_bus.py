@@ -255,10 +255,31 @@ def given_bus_recording_filters(monkeypatch):
     return bus, installed
 
 
+class TestSendWithoutRoom:
+    def test_it_waits_for_room_up_to_the_timeout(self, monkeypatch):
+        bus, hub = given_bus_on_idle_hub(monkeypatch)
+        hub.refusals = 3
+
+        bus.send(Message(arbitration_id=0x123, data=b"\x01", is_extended_id=False), timeout=1.0)
+
+        assert hub.sends == 4
+
+    def test_it_fails_at_once_without_a_timeout(self, monkeypatch):
+        bus, hub = given_bus_on_idle_hub(monkeypatch)
+        hub.refusals = 3
+
+        with pytest.raises(CanOperationError):
+            bus.send(Message(arbitration_id=0x123, data=b"\x01", is_extended_id=False))
+
+        assert hub.sends == 1
+
+
 class IdleHub:
     def __init__(self):
         self.receiving = threading.Event()
         self.receive_timeouts = []
+        self.refusals = 0
+        self.sends = 0
         self.most_concurrent_calls = 0
         self._concurrent_calls = 0
         self._counter = threading.Lock()
@@ -273,8 +294,9 @@ class IdleHub:
 
     def send(self, session, frame):
         self._enter()
+        self.sends += 1
         self._leave()
-        return native.OK
+        return native.ERR_NO_ROOM if self.sends <= self.refusals else native.OK
 
     def _enter(self):
         with self._counter:
@@ -298,6 +320,7 @@ def given_bus_on_idle_hub(monkeypatch):
     hub = IdleHub()
     monkeypatch.setattr(native.lib, "canhub_recv", hub.recv)
     monkeypatch.setattr(native.lib, "canhub_send", hub.send)
+    monkeypatch.setattr(native.lib, "canhub_last_error", lambda session: b"no room")
     return make_bare_bus(), hub
 
 

@@ -34,7 +34,7 @@ static uint64_t retryAtUs(void);
 static bool waitsAtMostTheInitialDelay(void);
 static void loseHub(uint64_t now_us);
 static void pumpByName(const char *name);
-static void sendLocalFrame(uint32_t can_id, uint8_t byte0);
+static bool sendLocalFrame(uint32_t can_id, uint8_t byte0);
 static void decodeSentHello(uint8_t slot, HelloMessage *hello);
 static void decodeSentOpen(uint8_t slot, OpenMessage *open);
 static uint8_t sentMessageType(uint8_t slot);
@@ -125,6 +125,22 @@ describe("mirror_app", []() {
         expect(hub.frame_count).toBe(1);
         expect(frame.channel).toBe((uint8_t)5);
         expect(frame.can_id).toBe((uint32_t)0x321);
+    });
+
+    it("keeps a local frame the hub has no room for on a reliable channel only", []() {
+        bool lossy_taken;
+        bool reliable_taken;
+
+        connect();
+        feedOpenAck(OPEN_STATUS_OK, 5);
+        hub.frame_result = false;
+
+        lossy_taken = sendLocalFrame(0x321, 0xBE);
+        MirrorApp_SetReliable(&mirror, true);
+        reliable_taken = sendLocalFrame(0x321, 0xBE);
+
+        expect(lossy_taken).toBe(true);
+        expect(reliable_taken).toBe(false);
     });
 
     it("drops local can frames before the channel is open", []() {
@@ -428,7 +444,7 @@ static void pumpByName(const char *name)
     feedOpenAck(OPEN_STATUS_OK, 5);
 }
 
-static void sendLocalFrame(uint32_t can_id, uint8_t byte0)
+static bool sendLocalFrame(uint32_t can_id, uint8_t byte0)
 {
     FrameMessage frame;
 
@@ -436,7 +452,8 @@ static void sendLocalFrame(uint32_t can_id, uint8_t byte0)
     frame.can_id = can_id;
     frame.payload_length = 1;
     frame.payload[0] = byte0;
-    MirrorApp_OnCanFrame(&mirror, &frame);
+
+    return MirrorApp_OnCanFrame(&mirror, &frame);
 }
 
 static void decodeSentOpen(uint8_t slot, OpenMessage *open)

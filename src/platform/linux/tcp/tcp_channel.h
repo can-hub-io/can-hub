@@ -16,6 +16,10 @@
  * no connection lifecycle — the owner binds an fd and reacts to Receive/
  * Flush reporting the stream dead. Receive takes a bounded amount per call so
  * a fast sender cannot hold the loop; what is left keeps the fd readable.
+ *
+ * Receive reads no more than the framer holds, so when the sink refuses a
+ * message nothing is lost: the channel is stalled, takes nothing else off the
+ * socket and the next Receive offers the message again.
  */
 typedef struct {
     int32_t fd;
@@ -31,5 +35,6 @@ bool TcpChannel_IsBound(const TcpChannel *self);
 size_t TcpChannel_FreeTxSpace(const TcpChannel *self);
 bool TcpChannel_Queue(TcpChannel *self, const uint8_t *data, size_t size);
 bool TcpChannel_Flush(TcpChannel *self);
+bool TcpChannel_IsStalled(const TcpChannel *self);
 bool TcpChannel_HasPendingTx(const TcpChannel *self);
 bool TcpChannel_Receive(TcpChannel *self, const MessageSink *sink);

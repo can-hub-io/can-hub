@@ -44,7 +44,7 @@ canhub_close(session);
 | `canhub_open(session, name, flags, timeout_ms)` | by namespaced name (`agent/iface`) or numeric id; flags `CANHUB_OPEN_FLAG_WRITE`, `CANHUB_OPEN_FLAG_NO_ECHO`, `CANHUB_OPEN_FLAG_RELIABLE` (lossless ordered QUIC stream, `quic://` only; `CANHUB_ERR_RELIABLE_UNSUPPORTED` if the hub lacks the capability, `CANHUB_ERR_RELIABLE_EXHAUSTED` if no reliable stream is left to the agent), `CANHUB_OPEN_FLAG_ERROR_FRAMES` (also receive the bus error frames, `CANHUB_FRAME_FLAG_ERROR` set) |
 | `canhub_set_filters(session, filters, count)` | hub-side filters, replace semantics, max 16: a frame passes when its id equals `filter.id` except in `id_ignored_bits`; a standard and an extended id never match each other, so filter both kinds with two filters. No filter receives everything |
 | `canhub_recv(session, frame, timeout_ms)` | `CANHUB_RECEIVED`, `CANHUB_ERR_TIMEOUT`, or a failure; `frame.id` is the value with its `extended` flag; `frame.flags` carries `CANHUB_FRAME_FLAG_FD`, `_BRS`, `_RTR`, `_ERROR` and `_BRIDGED` (the hub injected the frame along a [bridge](hub.md#bridging-buses); ignored on send) |
-| `canhub_send(session, frame)` | needs an open writable channel; `CANHUB_ERR_RATE_LIMITED` when the local pacer drops the frame, `CANHUB_ERR_LEASED` while another client's exclusive [transaction](#transactions) holds the interface |
+| `canhub_send(session, frame)` | needs an open writable channel; `CANHUB_ERR_RATE_LIMITED` when the local pacer drops the frame, `CANHUB_ERR_LEASED` while another client's exclusive [transaction](#transactions) holds the interface, `CANHUB_ERR_NO_ROOM` when the send buffer is full: the frame was not sent, try it again |
 | `canhub_stats(session, stats)` | local drop counters: `frames_rate_limited` (pacer), `frames_ring_dropped` (receive ring overrun) |
 | `canhub_configure(session, name, requested, effective, timeout_ms)` | reconfigure `agent/iface` in one step (needs an `rwa` grant; [settings](#interface-settings)); `effective` may be NULL |
 | `canhub_query(session, name, effective, timeout_ms)` | the settings the bus holds now |
@@ -75,6 +75,12 @@ printf("paced out %" PRIu64 ", ring lost %" PRIu64 "\n",
        stats.frames_rate_limited,
        stats.frames_ring_dropped);
 ```
+
+On a reliable channel a slow bus or link holds the writer back:
+`canhub_send` returns `CANHUB_ERR_NO_ROOM` until there is room. Queued frames
+only move while the application is inside a libcanhub call, and
+`canhub_close` discards those still queued, so keep calling `canhub_recv`
+after a burst.
 
 ## Interface settings
 

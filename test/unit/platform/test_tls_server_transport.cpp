@@ -82,6 +82,8 @@ static void moveClientCiphertext(TlsTestClient *client);
 static void readServerCiphertext(TlsTestClient *client);
 static void clientSendsHello(void);
 static void clientSendsBurst(void);
+static void clientSendsBurstWhileRefused(void);
+static void acceptFramesAgain(void);
 static void clientHangsUp(void);
 static void acceptWithoutHandshake(void);
 static void sendBeforeHandshake(void);
@@ -163,6 +165,26 @@ describe("TlsServerTransport", []() {
 
         expect(peers_held).toBe((uint32_t)HANDSHAKES_PER_HOST_MAX);
         expect(last_client_closed).toBe(true);
+    });
+
+    it("stops reading a client whose frame the core refuses", []() {
+        handshakeOneClient();
+
+        clientSendsBurstWhileRefused();
+
+        expect(recorded.frames).toBe((uint32_t)0);
+        expect(TlsServerTransport_SlotStalled(&transport, FIRST_SLOT)).toBe(true);
+    });
+
+    it("loses no refused frame, not even when the client hangs up meanwhile", []() {
+        handshakeOneClient();
+
+        clientSendsBurstWhileRefused();
+        clientHangsUp();
+        acceptFramesAgain();
+
+        expect(recorded.frames).toBe((uint32_t)BURST_RECORDS);
+        expect(recorded.disconnected).toBe((uint32_t)1);
     });
 
     it("reports an announced peer gone when it hangs up", []() {
@@ -343,6 +365,23 @@ static void clientSendsBurst(void)
     TlsServerTransport_OnSlotReadable(&transport, FIRST_SLOT);
     frames_after_one_turn = recorded.frames;
     for(i=0; i<TURNS_MAX && recorded.frames < BURST_RECORDS; i++) {
+        TlsServerTransport_OnSlotReadable(&transport, FIRST_SLOT);
+    }
+}
+
+static void clientSendsBurstWhileRefused(void)
+{
+    recorded.refuse_frames = true;
+    clientSendsBurst();
+}
+
+static void acceptFramesAgain(void)
+{
+    uint32_t i;
+
+    recorded.refuse_frames = false;
+    for(i=0; i<TURNS_MAX && recorded.disconnected == 0; i++) {
+        TlsServerTransport_RetryStalled(&transport);
         TlsServerTransport_OnSlotReadable(&transport, FIRST_SLOT);
     }
 }

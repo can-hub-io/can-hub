@@ -11,6 +11,17 @@ void MessageFramer_Reset(MessageFramer *self, uint8_t *buffer, size_t capacity)
     self->buffer = buffer;
     self->capacity = capacity;
     self->used = 0;
+    self->stalled = false;
+}
+
+bool MessageFramer_IsStalled(const MessageFramer *self)
+{
+    return self->stalled;
+}
+
+size_t MessageFramer_FreeSpace(const MessageFramer *self)
+{
+    return self->capacity - self->used;
 }
 
 size_t MessageFramer_Pending(const MessageFramer *self)
@@ -74,13 +85,17 @@ void MessageFramer_Drain(MessageFramer *self, const MessageSink *sink)
     const uint8_t *message;
     size_t message_size;
 
+    self->stalled = false;
     for (;;) {
         message_size = MessageFramer_NextMessage(self, &message);
         if (message_size == 0) {
             return;
         }
 
-        sink->on_message(sink->context, message, message_size);
+        if (!sink->on_message(sink->context, message, message_size)) {
+            self->stalled = true;
+            return;
+        }
         MessageFramer_Consume(self, message_size);
     }
 }

@@ -11,16 +11,18 @@ extern "C" {
 static MessageFramer framer;
 static uint8_t framer_buffer[MESSAGE_FRAMER_BUFFER_SIZE];
 static size_t drained_count;
+static bool refusing;
 
 static size_t buildMessage(uint8_t *out, uint8_t payload_byte, uint16_t payload_length);
 static size_t drainBurstInChunks(const uint8_t *data, size_t size, size_t chunk_size);
 static void feedChunk(const uint8_t *data, size_t size, const MessageSink *sink);
-static void countMessage(void *context, const uint8_t *message, size_t size);
+static bool countMessage(void *context, const uint8_t *message, size_t size);
 
 describe("message_framer", []() {
     beforeEach([]() {
         MessageFramer_Reset(&framer, framer_buffer, sizeof(framer_buffer));
         drained_count = 0;
+        refusing = false;
     });
 
     it("push takes only what fits the buffer", []() {
@@ -43,6 +45,24 @@ describe("message_framer", []() {
 
         expect(drained_count).toBe((size_t)2);
         expect(framer.used).toBe((size_t)0);
+    });
+
+    it("keeps a refused message first and offers it again", []() {
+        uint8_t message[64];
+        size_t size = buildMessage(message, 0xAB, 8);
+        MessageSink sink = { NULL, countMessage };
+        bool stalled;
+
+        MessageFramer_Push(&framer, message, size);
+        refusing = true;
+        MessageFramer_Drain(&framer, &sink);
+        stalled = MessageFramer_IsStalled(&framer);
+        refusing = false;
+        MessageFramer_Drain(&framer, &sink);
+
+        expect(stalled).toBe(true);
+        expect(MessageFramer_IsStalled(&framer)).toBe(false);
+        expect(drained_count).toBe((size_t)1);
     });
 
     it("extracts every message from a burst larger than the buffer", []() {
@@ -144,10 +164,15 @@ static void feedChunk(const uint8_t *data, size_t size, const MessageSink *sink)
     }
 }
 
-static void countMessage(void *context, const uint8_t *message, size_t size)
+static bool countMessage(void *context, const uint8_t *message, size_t size)
 {
     (void)context;
     (void)message;
     (void)size;
+    if (refusing) {
+        return false;
+    }
     drained_count++;
+
+    return true;
 }

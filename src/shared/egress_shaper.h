@@ -25,4 +25,5 @@ void EgressShaper_Init(EgressShaper *self, uint64_t now_us, uint32_t rate_bits_p
 void EgressShaper_SetRate(EgressShaper *self, uint32_t rate_bits_per_s);
 void EgressShaper_Refill(EgressShaper *self, uint64_t now_us);
 bool EgressShaper_TryConsume(EgressShaper *self, uint64_t bits);
+void EgressShaper_Refund(EgressShaper *self, uint64_t bits);
 uint64_t EgressShaper_DelayUs(const EgressShaper *self, uint64_t bits);

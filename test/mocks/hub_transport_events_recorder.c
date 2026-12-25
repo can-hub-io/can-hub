@@ -73,6 +73,9 @@ static bool onFrame(void *context, uint32_t peer_id, const uint8_t *data, size_t
     (void)peer_id;
     (void)data;
     (void)size;
+    if (self->refuse_frames) {
+        return false;
+    }
     self->frames++;
     return true;
 }

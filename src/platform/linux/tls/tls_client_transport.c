@@ -33,7 +33,7 @@ static void announceWhenEstablished(TlsClientTransport *self);
 static bool pumpCiphertextOut(TlsClientTransport *self);
 static bool pumpCiphertextIn(TlsClientTransport *self);
 static bool feedChannel(TlsClientTransport *self, const uint8_t *data, size_t size);
-static void dispatchMessage(void *context, const uint8_t *message, size_t size);
+static bool dispatchMessage(void *context, const uint8_t *message, size_t size);
 static void closeConnection(TlsClientTransport *self, bool notify);
 static void sendPendingRecords(TlsClientTransport *self);
 
@@ -413,7 +413,7 @@ static bool feedChannel(TlsClientTransport *self, const uint8_t *data, size_t si
     return true;
 }
 
-static void dispatchMessage(void *context, const uint8_t *message, size_t size)
+static bool dispatchMessage(void *context, const uint8_t *message, size_t size)
 {
     TlsClientTransport *self = context;
     MessageHeader header;
@@ -424,6 +424,8 @@ static void dispatchMessage(void *context, const uint8_t *message, size_t size)
     } else {
         self->events.on_control(self->events.context, message, size, Clock_MonotonicUs());
     }
+
+    return true;
 }
 
 static void closeConnection(TlsClientTransport *self, bool notify)

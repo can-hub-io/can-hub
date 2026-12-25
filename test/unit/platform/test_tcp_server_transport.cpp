@@ -55,6 +55,8 @@ static int32_t connectUnix(void);
 static void acceptClients(uint32_t count, int32_t (*connect_client)(void));
 static void clientSends(uint8_t type);
 static void clientSendsBurst(void);
+static void clientSendsBurstWhileRefused(void);
+static void acceptFramesAgain(void);
 static void clientHangsUp(void);
 static void reconnectAfterPortClose(void);
 static void sendControlToPeer(void);
@@ -104,6 +106,26 @@ describe("TcpServerTransport over tcp", []() {
         expect(frames_after_one_turn > 0).toBe(true);
         expect(frames_after_one_turn < BURST_FRAMES).toBe(true);
         expect(recorded.frames).toBe((uint32_t)BURST_FRAMES);
+    });
+
+    it("stops reading a client whose frame the core refuses", []() {
+        acceptClients(1, connectTcp);
+
+        clientSendsBurstWhileRefused();
+
+        expect(recorded.frames).toBe((uint32_t)0);
+        expect(TcpServerTransport_SlotStalled(&transport, FIRST_SLOT)).toBe(true);
+    });
+
+    it("loses no refused frame, not even when the client hangs up meanwhile", []() {
+        acceptClients(1, connectTcp);
+
+        clientSendsBurstWhileRefused();
+        clientHangsUp();
+        acceptFramesAgain();
+
+        expect(recorded.frames).toBe((uint32_t)BURST_FRAMES);
+        expect(recorded.disconnected).toBe((uint32_t)1);
     });
 
     it("reports the peer gone when it hangs up", []() {
@@ -352,6 +374,23 @@ static void clientSendsBurst(void)
     TcpServerTransport_OnSlotReadable(&transport, FIRST_SLOT);
     frames_after_one_turn = recorded.frames;
     for(i=0; i<TURNS_MAX && recorded.frames < BURST_FRAMES; i++) {
+        TcpServerTransport_OnSlotReadable(&transport, FIRST_SLOT);
+    }
+}
+
+static void clientSendsBurstWhileRefused(void)
+{
+    recorded.refuse_frames = true;
+    clientSendsBurst();
+}
+
+static void acceptFramesAgain(void)
+{
+    uint32_t i;
+
+    recorded.refuse_frames = false;
+    for(i=0; i<TURNS_MAX && recorded.disconnected == 0; i++) {
+        TcpServerTransport_RetryStalled(&transport);
         TcpServerTransport_OnSlotReadable(&transport, FIRST_SLOT);
     }
 }
