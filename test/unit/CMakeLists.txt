@@ -175,6 +175,13 @@ add_unit_test(test_echo_correlator
         ${ROOT_SRC_DIR}/agent/domain/echo_correlator.c
 )
 
+add_unit_test(test_bus_detector
+    SOURCES
+        agent/domain/test_bus_detector.cpp
+        ${ROOT_SRC_DIR}/agent/domain/bus_detector.c
+        ${ROOT_SRC_DIR}/agent/domain/bus_coupler.c
+)
+
 add_unit_test(test_tx_pacer
     SOURCES
         agent/domain/test_tx_pacer.cpp
