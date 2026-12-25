@@ -952,7 +952,9 @@ add_unit_test(test_twai_settings
 add_unit_test(test_twai_adapter
     SOURCES
         platform/esp32/test_twai_adapter.cpp
+        ${CMAKE_SOURCE_DIR}/mocks/esp_idf/fake_nvs.c
         ${CMAKE_SOURCE_DIR}/mocks/esp_idf/fake_twai.c
+        ${ROOT_SRC_DIR}/platform/esp32/nvs_bus_settings.c
         ${ROOT_SRC_DIR}/platform/esp32/twai_adapter.c
         ${ROOT_SRC_DIR}/platform/esp32/twai_settings.c
         ${ROOT_SRC_DIR}/platform/linux/clock/clock.c
@@ -966,3 +968,31 @@ target_include_directories(test_twai_adapter PRIVATE
     ${CMAKE_SOURCE_DIR}/mocks/esp_idf
     ${ROOT_SRC_DIR}/../esp-idf/components/can_hub_agent/include
 )
+
+add_unit_test(test_twai_remembered_settings
+    SOURCES
+        platform/esp32/test_twai_remembered_settings.cpp
+        ${CMAKE_SOURCE_DIR}/mocks/esp_idf/fake_nvs.c
+        ${CMAKE_SOURCE_DIR}/mocks/esp_idf/fake_twai.c
+        ${ROOT_SRC_DIR}/platform/esp32/nvs_bus_settings.c
+        ${ROOT_SRC_DIR}/platform/esp32/twai_adapter.c
+        ${ROOT_SRC_DIR}/platform/esp32/twai_settings.c
+        ${ROOT_SRC_DIR}/platform/linux/clock/clock.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/log.c
+        ${ROOT_SRC_DIR}/protocol/frame_message.c
+        ${ROOT_SRC_DIR}/protocol/message_header.c
+        ${ROOT_SRC_DIR}/protocol/wire.c
+        ${ROOT_SRC_DIR}/shared/bounded_string.c
+)
+target_include_directories(test_twai_remembered_settings PRIVATE
+    ${CMAKE_SOURCE_DIR}/mocks/esp_idf
+    ${ROOT_SRC_DIR}/../esp-idf/components/can_hub_agent/include
+)
+
+add_unit_test(test_nvs_bus_settings
+    SOURCES
+        platform/esp32/test_nvs_bus_settings.cpp
+        ${CMAKE_SOURCE_DIR}/mocks/esp_idf/fake_nvs.c
+        ${ROOT_SRC_DIR}/platform/esp32/nvs_bus_settings.c
+)
+target_include_directories(test_nvs_bus_settings PRIVATE ${CMAKE_SOURCE_DIR}/mocks/esp_idf)

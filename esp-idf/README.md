@@ -75,14 +75,16 @@ both phases, `fd`, `listen-only`, `loopback`, `one-shot`, `restart-ms` and the
 link. It refuses raw bit timing, `triple-sampling`, `berr-reporting`,
 `txqueuelen` and `termination`.
 
-- The change lasts until the chip restarts, which goes back to the firmware's.
+- The change is kept in NVS and survives a restart. Flashing a firmware that declares
+  the bus with other settings drops it.
 - Frames still waiting to be sent are lost.
 - The bitrate shown is the one the clock can make; the sample point, the one asked
   for.
 
-A node with a wrong bitrate disturbs the bus. A bus declared with `listen_only`
-starts without sending or acknowledging anything; once its bitrate is known to be
-right, `can-hub-cli interface set esp32/can0 listen-only off` lets it send.
+A node with a wrong bitrate disturbs the bus, so the example starts it in
+listen-only: it sends and acknowledges nothing. Once frames arrive, the bitrate is
+right and `can-hub-cli interface set esp32/can0 listen-only off` lets it send, from
+then on. In your firmware, that is `listen_only` in `CanHubAgentBus`.
 
 After a bus-off the bus restarts by itself in 100 ms; `restart-ms` changes that, and
 0 leaves it off until the link is set up again.

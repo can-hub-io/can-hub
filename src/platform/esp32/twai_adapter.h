@@ -14,7 +14,7 @@
  * way: that is the echo SocketCAN gives the Linux agent.
  *
  * Configuring a bus recreates its driver node, so frames still waiting to be
- * sent are lost. A bus that goes bus-off is restarted from Tick after its
+ * sent are lost, and is remembered in NVS for the next start. A bus that goes bus-off is restarted from Tick after its
  * restart-ms; NextWakeUs is when Tick has something to do, 0 for never.
  */
 bool TwaiAdapter_Open(const CanHubAgentBus *buses, uint8_t bus_count);

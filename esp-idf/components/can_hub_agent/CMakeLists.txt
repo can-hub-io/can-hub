@@ -89,6 +89,7 @@ idf_component_register(
         "${ROOT}/src/platform/esp32/durable_file_unsupported.c"
         "${ROOT}/src/platform/esp32/host_resolver_lwip.c"
         "${ROOT}/src/platform/esp32/log_esp32.c"
+        "${ROOT}/src/platform/esp32/nvs_bus_settings.c"
         "${ROOT}/src/platform/esp32/nvs_identity.c"
         "${ROOT}/src/platform/esp32/random_esp32.c"
         "${ROOT}/src/platform/esp32/twai_adapter.c"

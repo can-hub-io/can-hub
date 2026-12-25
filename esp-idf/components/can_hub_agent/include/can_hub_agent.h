@@ -21,6 +21,9 @@ extern "C" {
  * The hub is pinned by hub_fingerprint, the SHA-256 of its certificate in
  * lowercase hex. The agent's identity is minted on the first start and kept in
  * NVS; CanHubAgent_Fingerprint gives the one to authorize on the hub.
+ *
+ * A bus starts as declared here until it is configured from the hub. That is
+ * kept in NVS and used from then on, unless the declaration changes.
  */
 
 typedef struct {
