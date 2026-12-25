@@ -9,6 +9,9 @@ menu "can-hub agent example"
 
     config EXAMPLE_HUB_FINGERPRINT
         string "SHA-256 fingerprint of the hub's certificate, lowercase hex"
+        help
+            can-hub --show-identity prints it. Left empty, the agent trusts the
+            first hub that answers and only that one from then on.
 
     config EXAMPLE_AGENT_NAME
         string "Agent name"

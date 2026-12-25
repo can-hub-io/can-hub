@@ -38,11 +38,12 @@ idf.py menuconfig                # hub, CAN pins and bitrates: "can-hub agent ex
 idf.py flash monitor
 ```
 
-The hub is pinned by the SHA-256 fingerprint of its certificate:
+Like the Linux agent, it trusts the first hub that answers and only that one from
+then on. To not depend on that first contact, set the hub's fingerprint in
+menuconfig; `can-hub --show-identity` prints it on the hub.
 
-```sh
-openssl x509 -in /var/lib/can-hub/hub.crt -outform der | sha256sum
-```
+A hub that lost its identity, or another hub, is refused until its fingerprint is
+set or the firmware calls `CanHubAgent_ForgetHub()`.
 
 The agent prints its own fingerprint when it starts. A hub that only takes known
 peers needs it: `can-hub-cli pins add <agent> <fingerprint>`.

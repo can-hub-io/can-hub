@@ -996,3 +996,12 @@ add_unit_test(test_nvs_bus_settings
         ${ROOT_SRC_DIR}/platform/esp32/nvs_bus_settings.c
 )
 target_include_directories(test_nvs_bus_settings PRIVATE ${CMAKE_SOURCE_DIR}/mocks/esp_idf)
+
+add_unit_test(test_nvs_pin_store
+    SOURCES
+        platform/esp32/test_nvs_pin_store.cpp
+        ${CMAKE_SOURCE_DIR}/mocks/esp_idf/fake_nvs.c
+        ${ROOT_SRC_DIR}/platform/esp32/nvs_pin_store.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/log.c
+)
+target_include_directories(test_nvs_pin_store PRIVATE ${CMAKE_SOURCE_DIR}/mocks/esp_idf)

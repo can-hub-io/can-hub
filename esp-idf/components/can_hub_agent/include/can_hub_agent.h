@@ -19,8 +19,11 @@ extern "C" {
  * it at 1000 Hz.
  *
  * The hub is pinned by hub_fingerprint, the SHA-256 of its certificate in
- * lowercase hex. The agent's identity is minted on the first start and kept in
- * NVS; CanHubAgent_Fingerprint gives the one to authorize on the hub.
+ * lowercase hex. Without one (NULL or empty), the first hub that answers is
+ * trusted, kept in NVS, and the only one accepted from then on, until
+ * CanHubAgent_ForgetHub is called before Start. The agent's identity is minted
+ * on the first start and kept in NVS; CanHubAgent_Fingerprint gives the one to
+ * authorize on the hub.
  *
  * A bus starts as declared here until it is configured from the hub. That is
  * kept in NVS and used from then on, unless the declaration changes.
@@ -49,6 +52,7 @@ void CanHubAgent_Poll(uint32_t wait_ms);
 bool CanHubAgent_IsConnected(void);
 const char *CanHubAgent_Fingerprint(void);
 uint32_t CanHubAgent_FramesDropped(void);
+bool CanHubAgent_ForgetHub(void);
 
 #ifdef __cplusplus
 }
