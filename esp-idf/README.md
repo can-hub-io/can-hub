@@ -27,6 +27,12 @@ nowhere else.
 Do not connect a classic controller to a bus that carries CAN FD frames: it
 takes them for errors and disturbs the bus.
 
+## Ready-made firmware
+
+[can-hub.io/esp32](https://can-hub.io/esp32/) has the example built for each chip, with
+how to flash and update it. It uses the default pins above; for others, build it as
+below. `scripts/build-esp32-firmware.sh esp32s3` makes the same files.
+
 ## Example
 
 Needs ESP-IDF 6.1.1 and a CAN transceiver. Run in `examples/agent`:
@@ -66,7 +72,7 @@ then on. To not depend on that first contact, give the hub's fingerprint under
 A hub that lost its identity, or another hub, is refused until the setup page is
 saved again. In your firmware, that is `CanHubAgent_ForgetHub()`.
 
-The setup page shows the fingerprint of the agent, which also prints it when it
+The setup page shows the version of the firmware and the fingerprint of the agent, which also prints it when it
 starts. A hub that only takes known peers needs it:
 `can-hub-cli pins add <agent> <fingerprint>`.
 

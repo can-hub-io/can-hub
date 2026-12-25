@@ -6,6 +6,7 @@
 #include <esp_http_server.h>
 #include <esp_log.h>
 
+#include "can_hub_agent.h"
 #include "form.h"
 
 #define FORM_SIZE 1536
@@ -80,6 +81,7 @@ static esp_err_t sendData(httpd_req_t *request)
     Form_Append(data, sizeof(data), "fingerprint", page.settings->hub_fingerprint);
     Form_Append(data, sizeof(data), "name", page.settings->agent_name);
     Form_Append(data, sizeof(data), "agent", page.agent_fingerprint);
+    Form_Append(data, sizeof(data), "version", CanHubAgent_Version());
     for(i=0; i<page.network_count; i++) {
         Form_Append(data, sizeof(data), "network", page.networks[i]);
     }

@@ -73,6 +73,26 @@ jobs:
             dist/can-hub-${{ github.ref_name }}-linux-${{ matrix.arch }}-static.tar.gz
             dist/${{ matrix.arch }}/*.deb
 
+  esp32-firmware:
+    needs: create-release
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    strategy:
+      matrix:
+        target: [esp32s3, esp32c5]
+    steps:
+      - uses: actions/checkout@v4
+      - name: build the example firmware
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          . "$IDF_PATH/export.sh"
+          ./scripts/build-esp32-firmware.sh ${{ matrix.target }}
+      - name: publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/esp32/*.bin
+
   apt-repo:
     needs: static-assets
     permissions:

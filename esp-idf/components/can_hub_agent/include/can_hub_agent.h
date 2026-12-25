@@ -52,6 +52,7 @@ bool CanHubAgent_Start(const CanHubAgentConfig *config);
 void CanHubAgent_Poll(uint32_t wait_ms);
 bool CanHubAgent_IsConnected(void);
 const char *CanHubAgent_Fingerprint(void);
+const char *CanHubAgent_Version(void);
 uint32_t CanHubAgent_FramesDropped(void);
 bool CanHubAgent_ForgetHub(void);
 
