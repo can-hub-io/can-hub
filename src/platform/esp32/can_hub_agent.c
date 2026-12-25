@@ -15,6 +15,7 @@
 #include "platform/linux/shared/log.h"
 #include "platform/linux/shared/tls_identity.h"
 #include "shared/bounded_string.h"
+#include "version.h"
 
 #define MICROSECONDS_PER_SECOND 1000000
 #define MICROSECONDS_PER_MILLISECOND 1000
@@ -91,6 +92,11 @@ bool CanHubAgent_IsConnected(void)
 const char *CanHubAgent_Fingerprint(void)
 {
     return loadIdentity() ? fingerprint : "";
+}
+
+const char *CanHubAgent_Version(void)
+{
+    return Version_String();
 }
 
 uint32_t CanHubAgent_FramesDropped(void)

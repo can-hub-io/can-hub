@@ -211,7 +211,7 @@ static void runAgent(void)
         return;
     }
 
-    ESP_LOGI(tag, "agent %s, fingerprint: %s", config.agent_name, CanHubAgent_Fingerprint());
+    ESP_LOGI(tag, "agent %s, version %s, fingerprint: %s", config.agent_name, CanHubAgent_Version(), CanHubAgent_Fingerprint());
     for (;;) {
         CanHubAgent_Poll(POLL_WAIT_MS);
     }

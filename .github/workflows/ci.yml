@@ -62,7 +62,7 @@ jobs:
         run: |
           git config --global --add safe.directory '*'
           . "$IDF_PATH/export.sh"
-          idf.py -C esp-idf/examples/agent -DIDF_TARGET=${{ matrix.target }} build
+          ./scripts/build-esp32-firmware.sh ${{ matrix.target }}
 
   # Installed the way it ships, library bundled into canhub/, so the suite runs
   # against what a user gets rather than a path in an environment variable.

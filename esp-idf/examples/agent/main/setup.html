@@ -53,6 +53,7 @@ code { overflow-wrap: anywhere; }
   <p><strong>Saved.</strong> The board restarts and connects to the hub. You can close this page.</p>
 </div>
 <p><small>Fingerprint of this agent, for a hub that only takes known ones:</small><code id="agent"></code></p>
+<p><small>Version <span id="version"></span>. The latest one is at can-hub.io/esp32, once you are back on the internet.</small></p>
 <script>
 const element = id => document.getElementById(id);
 const OTHER = "";
@@ -78,6 +79,7 @@ function fill(data) {
   const networks = data.getAll("network");
   for (const field of ["hub", "port", "fingerprint", "name"]) element(field).value = data.get(field);
   element("agent").textContent = data.get("agent");
+  element("version").textContent = data.get("version");
   element("advanced").open = !!data.get("fingerprint");
   if (data.get("wifi") === "0") {
     element("wifi").remove();
