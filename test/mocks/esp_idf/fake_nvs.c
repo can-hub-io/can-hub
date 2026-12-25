@@ -5,7 +5,7 @@
 #include "nvs.h"
 
 #define ENTRIES_MAX 8
-#define VALUE_MAX 512
+#define VALUE_MAX 1024
 
 typedef struct {
     char key[NVS_KEY_NAME_MAX_SIZE];

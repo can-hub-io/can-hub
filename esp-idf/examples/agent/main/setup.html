@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>can-hub agent setup</title>
+<style>
+:root { color-scheme: light dark; --accent: #0b6e4f; --line: #8886; --error: #c0392b; }
+@media (prefers-color-scheme: dark) { :root { --error: #ff8a7a; } }
+* { box-sizing: border-box; }
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 26rem; margin: 0 auto; padding: 1.5rem 1rem; }
+h1 { font-size: 1.35rem; margin: 0 0 1rem; }
+label { display: block; margin-top: 1rem; font-weight: 600; }
+input, select { font: inherit; width: 100%; margin-top: .25rem; padding: .6rem; border: 1px solid var(--line); border-radius: .4rem; }
+small { display: block; opacity: .75; }
+details { margin-top: 1.25rem; }
+summary { cursor: pointer; }
+button { font: inherit; font-weight: 600; width: 100%; margin-top: 1.5rem; padding: .75rem; border: 0; border-radius: .4rem; background: var(--accent); color: #fff; }
+button:disabled { opacity: .6; }
+code { overflow-wrap: anywhere; }
+#problem { color: var(--error); margin: 1rem 0 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>can-hub agent setup</h1>
+<form id="form">
+  <div id="wifi">
+    <label for="network">Wi-Fi network</label>
+    <select id="network"></select>
+    <input id="ssid" name="ssid" maxlength="32" autocapitalize="none" autocorrect="off" aria-label="Name of the Wi-Fi network" placeholder="Name of the network">
+    <label for="password">Wi-Fi password</label>
+    <input id="password" name="password" type="password" maxlength="63" autocomplete="off">
+    <small id="kept" hidden>Leave it empty to keep the current one.</small>
+  </div>
+  <label for="hub">Hub address</label>
+  <input id="hub" name="hub" maxlength="127" required autocapitalize="none" autocorrect="off" placeholder="hub.example.com">
+  <label for="name">Agent name</label>
+  <input id="name" name="name" maxlength="63" required autocapitalize="none" autocorrect="off">
+  <small>Its buses appear on the hub as name/can0.</small>
+  <details id="advanced">
+    <summary>Advanced</summary>
+    <label for="port">Hub port (QUIC, UDP)</label>
+    <input id="port" name="port" maxlength="5" inputmode="numeric" required>
+    <label for="fingerprint">Hub fingerprint</label>
+    <input id="fingerprint" name="fingerprint" maxlength="64" autocapitalize="none" autocorrect="off">
+    <small>Optional. <code>can-hub --show-identity</code> prints it. Without it, the agent trusts the first hub that answers at that address and only that one from then on.</small>
+  </details>
+  <p id="problem" role="alert" hidden></p>
+  <button id="save">Save and restart</button>
+</form>
+<div id="saved" hidden>
+  <p><strong>Saved.</strong> The board restarts and connects to the hub. You can close this page.</p>
+</div>
+<p><small>Fingerprint of this agent, for a hub that only takes known ones:</small><code id="agent"></code></p>
+<script>
+const element = id => document.getElementById(id);
+const OTHER = "";
+
+function showProblem(text) {
+  element("problem").textContent = text;
+  element("problem").hidden = !text;
+}
+
+function onNetwork() {
+  const other = element("network").value === OTHER;
+  element("ssid").hidden = !other;
+  element("ssid").value = other ? "" : element("network").value;
+  showKept();
+}
+
+function showKept() {
+  element("kept").hidden = !element("ssid").value || element("ssid").value !== element("form").dataset.ssid;
+}
+
+function fill(data) {
+  const ssid = data.get("ssid");
+  const networks = data.getAll("network");
+  for (const field of ["hub", "port", "fingerprint", "name"]) element(field).value = data.get(field);
+  element("agent").textContent = data.get("agent");
+  element("advanced").open = !!data.get("fingerprint");
+  if (data.get("wifi") === "0") {
+    element("wifi").remove();
+    return;
+  }
+  if (ssid && !networks.includes(ssid)) networks.unshift(ssid);
+  for (const name of networks) element("network").add(new Option(name, name));
+  element("network").add(new Option("Other…", OTHER));
+  element("form").dataset.ssid = ssid;
+  element("network").value = ssid || element("network").options[0].value;
+  element("network").onchange = onNetwork;
+  element("ssid").oninput = showKept;
+  onNetwork();
+}
+
+element("form").onsubmit = async event => {
+  event.preventDefault();
+  element("save").disabled = true;
+  showProblem("");
+  try {
+    const answer = await fetch("/settings", { method: "POST", body: new URLSearchParams(new FormData(element("form"))) });
+    if (!answer.ok) throw new Error(await answer.text());
+    element("form").hidden = true;
+    element("saved").hidden = false;
+  } catch (error) {
+    showProblem(error instanceof TypeError ? "The board does not answer. Check that you are still on its network." : error.message);
+  }
+  element("save").disabled = false;
+};
+
+fetch("/settings").then(answer => answer.text()).then(text => fill(new URLSearchParams(text)))
+  .catch(() => showProblem("The board does not answer. Reload the page."));
+</script>
+</body>
+</html>
