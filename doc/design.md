@@ -162,5 +162,5 @@ Delivered:
 
 Pending work is tracked as GitHub issues, grouped by milestone (product first; the protocol v1 freeze waits for real-world use):
 
-- **Microcontrollers** — ESP32 agent on real boards, bxCAN agent, plaintext datagram transport.
+- **Microcontrollers** — ESP32 agent on real boards, bxCAN agent.
 - **Someday** — deferred transaction features, a repeater for sites with many agents, shedding lossy frames in the hub on a saturated link, polish.
