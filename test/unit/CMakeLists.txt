@@ -309,6 +309,7 @@ add_unit_test(test_quic_server_transport
         ${ROOT_SRC_DIR}/platform/linux/quic/quic_udp_endpoint.c
         ${ROOT_SRC_DIR}/platform/linux/quic/quic_reliable_streams.c
         ${ROOT_SRC_DIR}/platform/linux/quic/quic_retry.c
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_stateless_reset.c
         ${ROOT_SRC_DIR}/platform/linux/shared/tls_defaults.c
         ${ROOT_SRC_DIR}/platform/linux/shared/tls_identity.c
         ${ROOT_SRC_DIR}/platform/linux/shared/tls_identity_ed25519.c
@@ -330,6 +331,15 @@ add_unit_test(test_quic_server_transport
         ${ROOT_SRC_DIR}/protocol/error_message.c
 )
 target_link_libraries(test_quic_server_transport PRIVATE ngtcp2_static ngtcp2_crypto_picotls_minicrypto picotls monocypher port_mocks Threads::Threads)
+
+add_unit_test(test_quic_stateless_reset
+    SOURCES
+        platform/test_quic_stateless_reset.cpp
+        ${ROOT_SRC_DIR}/platform/linux/quic/quic_stateless_reset.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_aead.c
+        ${ROOT_SRC_DIR}/platform/linux/shared/tls_aes_armv8.c
+)
+target_link_libraries(test_quic_stateless_reset PRIVATE ngtcp2_crypto_picotls_minicrypto ngtcp2_static picotls monocypher Threads::Threads)
 
 add_unit_test(test_tcp_keepalive
     SOURCES

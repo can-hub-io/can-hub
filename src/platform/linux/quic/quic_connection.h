@@ -17,9 +17,13 @@
  * PackDatagram keeps adding datagrams to one packet until FinishPacket closes
  * it; ngtcp2 requires the same QuicPacketBuffer (buffer and timestamp) for
  * every call in between.
+ * A server derives the stateless reset token of each connection id from
+ * reset_secret (QUIC_RESET_SECRET_SIZE bytes, which must outlive the
+ * connection); a client never resets, so its tokens are random.
  */
 
 #define QUIC_CONNECTION_CID_LENGTH 16
+#define QUIC_RESET_SECRET_SIZE 32
 
 typedef struct {
     void *context;
@@ -43,6 +47,7 @@ typedef struct {
     TlsPeerCertificate peer;
     QuicConnectionEvents events;
     uint64_t next_datagram_id;
+    const uint8_t *reset_secret;
 } QuicConnection;
 
 void QuicConnection_Bind(QuicConnection *self, const QuicConnectionEvents *events);
@@ -57,7 +62,8 @@ bool QuicConnection_OpenServer(
     ngtcp2_crypto_picotls_ctx *tls_context,
     const ngtcp2_path *path,
     const ngtcp2_pkt_hd *initial_header,
-    const ngtcp2_cid *retried_original_dcid
+    const ngtcp2_cid *retried_original_dcid,
+    const uint8_t *reset_secret
 );
 void QuicConnection_Close(QuicConnection *self);
 bool QuicConnection_IsOpen(const QuicConnection *self);

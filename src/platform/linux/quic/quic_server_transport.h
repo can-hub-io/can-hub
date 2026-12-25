@@ -15,6 +15,7 @@
 #include "platform/linux/quic/quic_reliable_streams.h"
 #include "platform/linux/quic/quic_retry.h"
 #include "platform/linux/quic/quic_server_security.h"
+#include "platform/linux/quic/quic_stateless_reset.h"
 #include "platform/linux/quic/quic_udp_receiver.h"
 #include "platform/linux/shared/tls_identity.h"
 #include "hub/ports/hub_transport_events.h"
@@ -48,6 +49,8 @@
  * host may hold HANDSHAKES_PER_HOST_MAX handshakes and all of them together
  * half the table. The remote address is the path ngtcp2 has validated,
  * never the source of whichever packet arrived last.
+ * A packet of a connection the hub does not hold, from before a crash, gets
+ * a Stateless Reset, so its peer reconnects at once.
  * A peer is large, so nothing on the packet path walks the table: the open
  * slots are listed, peer ids are indexed, and the slot a Destination
  * Connection ID last resolved to is remembered and checked before trusted.
@@ -81,6 +84,7 @@ struct QuicServerTransport {
     HubTransportEvents events;
     QuicServerSecurity security;
     QuicRetry retry;
+    QuicStatelessReset stateless_reset;
     int32_t udp_fd;
     int32_t timer_fd;
     uint32_t next_peer_id;

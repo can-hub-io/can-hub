@@ -4,8 +4,9 @@ Documentation     Reconnect matrix (#17): every agent transport recovers from a
 ...               crash. Recovered means the agent registers again, the hub holds
 ...               it exactly once (no ghost from the dead connection) and a frame
 ...               from its bus reaches a client afterwards; a hub that stops
-...               cleanly tells its agents at once, well inside the QUIC idle
-...               timeout a crash leaves them to. A hub identity change
+...               cleanly tells its agents at once, and one that crashed tells
+...               them as soon as it is back, both well inside the QUIC idle
+...               timeout. A hub identity change
 ...               is covered by hub_pinning.robot and security.robot (one pinned
 ...               verifier for tls and quic), the tcp zombie by tcp_ghost.robot.
 ...               An attach mirror reconnects too and mirrors both ways again.
@@ -111,6 +112,7 @@ QUIC Agent Survives A Hub Crash
 
     ${hub}=    Crash And Restart ${hub}
 
+    Wait Until Agent ${agent} Lost Its Hub 1 Times    3
     Wait Until Agent ${agent} Has Registered 2 Times
     Hub ${hub} Should Hold Agent ${agent} Once
     ${clients}=    Dump kill-hub-quic/vcan0 From 1 Clients On ${hub}

@@ -112,6 +112,8 @@ static void hubSendsListReply(void);
 static void clientDisconnects(void);
 static void hubClosesPeer(void);
 static void reconnectAfterHubClose(void);
+static void hubCrashesAndRestarts(void);
+static void clientSendsUntilItLosesTheHub(void);
 static void floodServerWhileLogging(uint32_t rounds);
 static void sendFlood(void);
 static void serverDrainsItsSocket(void);
@@ -205,6 +207,15 @@ describe("QuicServerTransport", []() {
         expect(recorded.connected).toBe((uint32_t)2);
         expect(second_peer_id != first_peer_id).toBe(true);
         expect(sent).toBe(false);
+    });
+
+    it("tells a client at once that a crash lost its connection", []() {
+        connectClient();
+
+        hubCrashesAndRestarts();
+        clientSendsUntilItLosesTheHub();
+
+        expect(client_events.disconnected).toBe((uint32_t)1);
     });
 
     it("keeps what is sent on a channel reopened while its previous stream closes", []() {
@@ -558,6 +569,31 @@ static void reconnectAfterHubClose(void)
     second_peer_id = recorded.last_peer_id;
     encodeMessage(kMESSAGE_TYPE_LIST_REPLY, message);
     sent = server_port->send_control(server_port->context, first_peer_id, message, sizeof(message));
+}
+
+static void hubCrashesAndRestarts(void)
+{
+    HubTransportEvents events = HubTransportEventsRecorder_Events(&recorded);
+    uint16_t i;
+
+    close(QuicServerTransport_UdpFd(&server));
+    close(QuicServerTransport_TimerFd(&server));
+    for(i=0; i<server.open_count; i++) {
+        QuicServerSecurity_FreeSession(&server.peers[server.open_slots[i]].session);
+        QuicConnection_Close(&server.peers[server.open_slots[i]].connection);
+    }
+    QuicServerSecurity_Free(&server.security);
+    QuicServerTransport_Init(&server, LOOPBACK, server_port_text, hub_certificate, hub_key, PEER_ID_BASE, &events);
+    server_port = QuicServerTransport_Port(&server);
+}
+
+static void clientSendsUntilItLosesTheHub(void)
+{
+    uint8_t message[MESSAGE_SIZE];
+
+    encodeMessage(kMESSAGE_TYPE_FRAME, message);
+    client_port->send_frame(client_port->context, FRAME_CHANNEL, message, sizeof(message));
+    pumpUntil(clientLostHub);
 }
 
 static void floodServerWhileLogging(uint32_t rounds)

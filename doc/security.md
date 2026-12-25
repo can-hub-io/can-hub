@@ -104,6 +104,13 @@ the hub bounds that phase on every transport:
 - **The QUIC peer address is the validated path.** The hub sends to the address
   ngtcp2 has validated for the connection, not to the source of whichever packet
   arrived last, so a rewritten source address cannot redirect a live session.
+- **QUIC Stateless Reset after a crash.** A hub that comes back without its
+  connections answers their packets with a Stateless Reset (RFC 9000 §10.3), so
+  agents and clients reconnect at once instead of waiting for the idle timeout.
+  The reset carries a token derived from the hub's private key and the listening
+  address, which only the two ends of the connection know. It is always smaller
+  than the packet it answers, an Initial never gets one, and each listener sends
+  at most 1000 per second.
 
 These bounds only cover the phase before HELLO. In TOFU mode a peer that
 completes the handshake with a self-signed certificate and says HELLO holds its

@@ -271,6 +271,7 @@ set(HUB_SOURCES
     src/platform/linux/quic/quic_udp_receiver.c
     src/platform/linux/quic/quic_reliable_streams.c
     src/platform/linux/quic/quic_retry.c
+    src/platform/linux/quic/quic_stateless_reset.c
     src/platform/linux/quic/quic_server_security.c
     src/platform/linux/quic/quic_server_transport.c
     src/platform/linux/sqlite/identity_database.c
