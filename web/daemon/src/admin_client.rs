@@ -289,6 +289,8 @@ mod tests {
         }
     }
 
+    const HELLO_SIZE: usize = 92;
+
     fn status_reply(peer_count: u16) -> Vec<u8> {
         let mut buffer = vec![0u8; 48];
         Header::write(&mut buffer, MessageType::AdminStatusReply, 0, 44);
@@ -321,7 +323,7 @@ mod tests {
         let transport = MockTransport::with_replies(&[]);
         let client = AdminClient::connect(transport).unwrap();
         let hello = &client.transport.outbound;
-        assert_eq!(hello.len(), 76);
+        assert_eq!(hello.len(), HELLO_SIZE);
         assert_eq!(hello[0], MessageType::Hello as u8);
         assert_eq!(hello[5], Role::Admin as u8);
     }
@@ -332,9 +334,9 @@ mod tests {
         let mut client = AdminClient::connect(transport).unwrap();
         let status = client.status().unwrap();
         assert_eq!(status.peer_count, 7);
-        // HELLO (12) + ADMIN_STATUS request (4) were written.
-        assert_eq!(client.transport.outbound.len(), 76 + 4);
-        assert_eq!(client.transport.outbound[76], MessageType::AdminStatus as u8);
+        // HELLO + ADMIN_STATUS request (4) were written.
+        assert_eq!(client.transport.outbound.len(), HELLO_SIZE + 4);
+        assert_eq!(client.transport.outbound[HELLO_SIZE], MessageType::AdminStatus as u8);
     }
 
     #[test]
@@ -350,7 +352,7 @@ mod tests {
         assert_eq!(interfaces[0].interface_id, 1);
         assert_eq!(interfaces[2].interface_id, 3);
         // Second request must carry offset = 2 (entries seen so far).
-        let second_request = &client.transport.outbound[76 + 8..76 + 16];
+        let second_request = &client.transport.outbound[HELLO_SIZE + 8..HELLO_SIZE + 16];
         assert_eq!(u16::from_le_bytes([second_request[4], second_request[5]]), 2);
     }
 
@@ -375,8 +377,8 @@ mod tests {
             MockTransport::with_replies(&[status_byte_reply(MessageType::AdminKickPeerReply, 0)]);
         let mut client = AdminClient::connect(transport).unwrap();
         assert_eq!(client.kick_peer(0x80000001).unwrap(), 0);
-        // HELLO (12) then the kick-peer request (8).
-        let request = &client.transport.outbound[76..76 + 8];
+        // HELLO then the kick-peer request (8).
+        let request = &client.transport.outbound[HELLO_SIZE..HELLO_SIZE + 8];
         assert_eq!(request[0], MessageType::AdminKickPeer as u8);
         assert_eq!(u32::from_le_bytes([request[4], request[5], request[6], request[7]]), 0x80000001);
     }
@@ -393,7 +395,7 @@ mod tests {
         let transport = MockTransport::with_replies(&[status_byte_reply(MessageType::AdminAclSetReply, 0)]);
         let mut client = AdminClient::connect(transport).unwrap();
         assert_eq!(client.acl_set("ab12cd", "truck42", "can0", AclLevel::ReadWrite).unwrap(), 0);
-        let request = &client.transport.outbound[76..76 + 216];
+        let request = &client.transport.outbound[HELLO_SIZE..HELLO_SIZE + 216];
         assert_eq!(request[0], MessageType::AdminAclSet as u8);
         assert_eq!(request[213], 1); // can_read
         assert_eq!(request[214], 1); // can_write
@@ -409,7 +411,7 @@ mod tests {
 
         let answered = client.configure("truck42", "can0", ConfigureOp::Query, &InterfaceSettings::default()).unwrap();
 
-        let request = &client.transport.outbound[76..76 + 240];
+        let request = &client.transport.outbound[HELLO_SIZE..HELLO_SIZE + 240];
         assert_eq!(request[0], MessageType::Configure as u8);
         assert_eq!(request[148], ConfigureOp::Query as u8);
         assert_eq!(answered.status, 0);

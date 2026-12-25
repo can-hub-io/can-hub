@@ -60,18 +60,18 @@ export function DataTable<T>({ rows, columns, rowKey, actions, searchLabel, load
             {columns.map((column) => (
               <HeaderCell key={column.header} column={column} sorting={sorting} onSort={setSorting} />
             ))}
-            {actions && <Th><span className="sr-only">Actions</span></Th>}
+            {actions && <Th className="sticky right-0 bg-gray-50"><span className="sr-only">Actions</span></Th>}
           </Tr>
         </Thead>
         <Tbody>
           {shown.map((row, index) => (
-            <Tr key={rowKey(row, index)}>
+            <Tr key={rowKey(row, index)} className="group">
               {columns.map((column) => (
                 <Td key={column.header} className={cn(column.num && 'text-right tabular-nums', column.className)}>
                   {column.render(row)}
                 </Td>
               ))}
-              {actions && <Td><div className="flex justify-end gap-2">{actions(row)}</div></Td>}
+              {actions && <Td className="sticky right-0 bg-white group-hover:bg-gray-50"><div className="flex justify-end gap-2">{actions(row)}</div></Td>}
             </Tr>
           ))}
           {shown.length === 0 && (

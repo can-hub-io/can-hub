@@ -666,6 +666,7 @@ static void handleHello(Broker *self, HubPeer *peer, const MessageHeader *header
     }
 
     peer->capabilities = hello.capabilities;
+    memcpy(peer->software_version, hello.software_version, HELLO_SOFTWARE_VERSION_SIZE);
 
     if (peer->role != kHUB_PEER_ROLE_CLIENT) {
         return;

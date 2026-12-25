@@ -81,8 +81,8 @@ describe("admin_peers_message", []() {
 
     it("round-trips peer entries with the more flag", []() {
         AdminPeersReplyMessage reply = { 2, ADMIN_REPLY_FLAG_MORE, {
-            { 0x80000001, 1500, 7, 90, 1, kPEER_TRANSPORT_QUIC, "truck42", FINGERPRINT, "203.0.113.7:51000" },
-            { 0x40000001, 0, 0, 0, 3, kPEER_TRANSPORT_UNIX, "", "", "" },
+            { 0x80000001, 1500, 7, 90, 1, kPEER_TRANSPORT_QUIC, "truck42", FINGERPRINT, "203.0.113.7:51000", "0.8.1" },
+            { 0x40000001, 0, 0, 0, 3, kPEER_TRANSPORT_UNIX, "", "", "", "" },
         } };
         AdminPeersReplyMessage decoded;
         uint8_t buffer[1024];
@@ -106,6 +106,8 @@ describe("admin_peers_message", []() {
         expect((const char *)decoded.entries[0].agent_name).toBe("truck42");
         expect((const char *)decoded.entries[0].fingerprint_hex).toBe(FINGERPRINT);
         expect((const char *)decoded.entries[0].origin).toBe("203.0.113.7:51000");
+        expect((const char *)decoded.entries[0].software_version).toBe("0.8.1");
+        expect((const char *)decoded.entries[1].software_version).toBe("");
         expect(decoded.entries[1].role).toBe(3);
         expect(decoded.entries[1].transport_kind).toBe((uint8_t)kPEER_TRANSPORT_UNIX);
         expect((const char *)decoded.entries[1].agent_name).toBe("");

@@ -4,6 +4,7 @@
 extern "C" {
 #include "protocol/hello_message.h"
 #include "protocol/message_header.h"
+#include "version.h"
 }
 
 describe("hello_message", []() {
@@ -57,6 +58,29 @@ describe("hello_message", []() {
         expect(decoded.role).toBe(kPEER_ROLE_CLIENT);
         expect(decoded.capabilities).toBe((uint32_t)0xCAFE0001);
         expect((const char *)decoded.name).toBe("dashboard");
+    });
+
+    it("announces the software version it was built with", []() {
+        HelloMessage decoded;
+        uint8_t buffer[128];
+
+        HelloMessage_Build(kPEER_ROLE_AGENT, NULL, 0, buffer, sizeof(buffer));
+        HelloMessage_Decode(&decoded, buffer + MESSAGE_HEADER_SIZE, HELLO_BODY_SIZE);
+
+        expect((const char *)decoded.software_version).toBe(Version_String());
+    });
+
+    it("takes a hello from before the software version existed", []() {
+        HelloMessage decoded;
+        uint8_t buffer[128];
+        bool decoded_ok;
+
+        HelloMessage_Build(kPEER_ROLE_CLIENT, "dashboard", 0, buffer, sizeof(buffer));
+        decoded_ok = HelloMessage_Decode(&decoded, buffer + MESSAGE_HEADER_SIZE, HELLO_BODY_SIZE_MIN);
+
+        expect(decoded_ok).toBe(true);
+        expect((const char *)decoded.name).toBe("dashboard");
+        expect((const char *)decoded.software_version).toBe("");
     });
 
     it("builds an empty name from a null pointer", []() {
@@ -119,7 +143,7 @@ describe("hello_message", []() {
         uint8_t payload[HELLO_BODY_SIZE] = { 0 };
         bool decoded_ok;
 
-        decoded_ok = HelloMessage_Decode(&decoded, payload, HELLO_BODY_SIZE - 1);
+        decoded_ok = HelloMessage_Decode(&decoded, payload, HELLO_BODY_SIZE_MIN - 1);
 
         expect(decoded_ok).toBe(false);
     });

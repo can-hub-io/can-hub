@@ -17,6 +17,7 @@ export interface Peer {
   peerId: number
   role: string
   transport: string
+  softwareVersion: string
   agentName: string
   origin: string
   fingerprintHex: string

@@ -13,6 +13,7 @@ export function Peers({ permissions }: { permissions: string[] }) {
     { header: 'Name', render: (r) => r.agentName || '—', sort: (r) => r.agentName },
     { header: 'Role', render: (r) => r.role, sort: (r) => r.role },
     { header: 'Transport', render: (r) => <Badge variant="outline">{r.transport}</Badge>, sort: (r) => r.transport },
+    { header: 'Version', render: (r) => r.softwareVersion || '—', sort: (r) => r.softwareVersion },
     { header: 'Origin', render: (r) => <span className="font-mono text-xs">{r.origin || '—'}</span>, sort: (r) => r.origin },
     { header: 'Uptime', render: (r) => formatUptime(r.uptimeSeconds), sort: (r) => r.uptimeSeconds, num: true },
     { header: 'Fingerprint', render: (r) => <Fingerprint value={r.fingerprintHex} />, search: (r) => r.fingerprintHex },

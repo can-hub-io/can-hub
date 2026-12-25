@@ -1447,6 +1447,31 @@ describe("broker", []() {
             expect((const char *)named).toBe("dashboard");
         });
 
+        it("reports the software version a peer announced", []() {
+            AdminPeersMessage request = { 0 };
+            AdminPeersReplyMessage reply;
+            HelloMessage hello = { PROTOCOL_VERSION, kPEER_ROLE_CLIENT, 0, "dashboard", "0.8.1" };
+            uint8_t encoded[128];
+            size_t encoded_size;
+            const char *announced = "";
+            uint8_t i;
+
+            connectPeer(777, NULL, false);
+            encoded_size = HelloMessage_Encode(&hello, encoded, sizeof(encoded));
+            sendControlFrom(777, encoded, encoded_size);
+            encoded_size = AdminPeersMessage_Encode(&request, encoded, sizeof(encoded));
+
+            sendControlFrom(ADMIN_PEER, encoded, encoded_size);
+            lastReply(&reply, AdminPeersReplyMessage_Decode);
+            for(i=0; i<reply.count; i++) {
+                if (reply.entries[i].peer_id == 777) {
+                    announced = reply.entries[i].software_version;
+                }
+            }
+
+            expect((const char *)announced).toBe("0.8.1");
+        });
+
         it("kicks a registered agent by name", []() {
             AdminKickMessage kick = { "truck42" };
             AdminKickReplyMessage reply;

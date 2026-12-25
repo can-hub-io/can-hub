@@ -193,16 +193,21 @@ impl Header {
     }
 }
 
-/// Encode a HELLO (total 76 bytes). Capabilities default to 0 in version 0.
+pub const HELLO_SIZE: usize = 92;
+const SOFTWARE_VERSION_OFFSET: usize = 76;
+const SOFTWARE_VERSION_SIZE: usize = 16;
+
+/// Encode a HELLO (total 92 bytes). Capabilities default to 0 in version 0.
 /// The trailing name[64] is left empty; admin sessions carry no peer name.
-pub fn encode_hello(role: Role, version: u8, capabilities: u32) -> [u8; 76] {
-    let mut out = [0u8; 76];
-    Header::write(&mut out, MessageType::Hello, 0, 72);
+pub fn encode_hello(role: Role, version: u8, capabilities: u32) -> [u8; HELLO_SIZE] {
+    let mut out = [0u8; HELLO_SIZE];
+    Header::write(&mut out, MessageType::Hello, 0, (HELLO_SIZE - HEADER_SIZE) as u16);
     out[4] = version;
     out[5] = role as u8;
     // @6 reserved u16 stays zero.
     out[8..12].copy_from_slice(&capabilities.to_le_bytes());
     // @12 name[64] stays zero.
+    write_fixed_str(&mut out, SOFTWARE_VERSION_OFFSET, SOFTWARE_VERSION_SIZE, env!("CARGO_PKG_VERSION"));
     out
 }
 
@@ -271,12 +276,13 @@ mod tests {
     #[test]
     fn hello_admin_layout() {
         let hello = encode_hello(Role::Admin, 0, 0);
-        assert_eq!(hello.len(), 76);
+        assert_eq!(hello.len(), HELLO_SIZE);
         assert_eq!(hello[0], MessageType::Hello as u8);
-        assert_eq!(u16::from_le_bytes([hello[2], hello[3]]), 72);
+        assert_eq!(u16::from_le_bytes([hello[2], hello[3]]), 88);
         assert_eq!(hello[4], 0); // version
         assert_eq!(hello[5], Role::Admin as u8);
         assert_eq!(read_u32(&hello, 8), 0); // capabilities
+        assert_eq!(read_fixed_str(&hello, SOFTWARE_VERSION_OFFSET, SOFTWARE_VERSION_SIZE), env!("CARGO_PKG_VERSION"));
     }
 
     #[test]

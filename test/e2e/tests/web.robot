@@ -60,6 +60,14 @@ The Peers View Matches The Schema
     Status Of ${peers} Should Be    200
     Each Item Of ${peers} Should Match    Peer
 
+The Peers View Tells The Version Each Peer Runs
+    ${peers}=    GET /api/peers On ${WEB}
+
+    Should Not Be Empty    ${peers.json}
+    FOR    ${peer}    IN    @{peers.json}
+        Should Match Regexp    ${peer}[softwareVersion]    ^\\d+\\.\\d+\\.\\d+$
+    END
+
 The Peers View Leaves Out Admin Sessions
     ${peers}=    GET /api/peers On ${WEB}
     ${status}=    GET /api/status On ${WEB}

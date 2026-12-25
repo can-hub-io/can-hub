@@ -70,6 +70,7 @@ void HubPeer_FillAdminEntry(const HubPeer *self, AdminPeersReplyEntry *entry, ui
     }
     memcpy(entry->agent_name, self->agent_name, REGISTER_AGENT_NAME_SIZE);
     memcpy(entry->fingerprint_hex, self->fingerprint_hex, IDENTITY_FINGERPRINT_HEX_SIZE);
+    memcpy(entry->software_version, self->software_version, HELLO_SOFTWARE_VERSION_SIZE);
     memcpy(entry->origin, self->origin, HUB_PEER_ORIGIN_SIZE < ADMIN_ORIGIN_SIZE ? HUB_PEER_ORIGIN_SIZE : ADMIN_ORIGIN_SIZE);
 }
 

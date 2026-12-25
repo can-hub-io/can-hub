@@ -487,6 +487,7 @@ pub(crate) struct PeerDto {
     pub peer_id: u32,
     pub role: &'static str,
     pub transport: &'static str,
+    pub software_version: String,
     pub agent_name: String,
     pub origin: String,
     pub fingerprint_hex: String,
@@ -501,6 +502,7 @@ impl From<PeerEntry> for PeerDto {
             peer_id: entry.peer_id,
             role: role_name(entry.role),
             transport: transport_name(entry.transport_kind),
+            software_version: entry.software_version,
             agent_name: entry.agent_name,
             origin: entry.origin,
             fingerprint_hex: entry.fingerprint_hex,
@@ -812,6 +814,7 @@ mod tests {
             agent_name: String::new(),
             fingerprint_hex: String::new(),
             origin: String::new(),
+            software_version: String::new(),
         }
     }
 

@@ -128,6 +128,7 @@ add_unit_test(test_hello_message
     SOURCES
         protocol/test_hello_message.cpp
         ${ROOT_SRC_DIR}/protocol/hello_message.c
+        ${ROOT_SRC_DIR}/version.c
         ${ROOT_SRC_DIR}/protocol/message_header.c
         ${ROOT_SRC_DIR}/protocol/wire.c
 )
@@ -511,6 +512,7 @@ add_unit_test(test_agent
         ${ROOT_SRC_DIR}/protocol/txn_steps_message.c
         ${ROOT_SRC_DIR}/protocol/frame_message.c
         ${ROOT_SRC_DIR}/protocol/hello_message.c
+        ${ROOT_SRC_DIR}/version.c
         ${ROOT_SRC_DIR}/protocol/ifconfig_message.c
         ${ROOT_SRC_DIR}/protocol/interface_status_message.c
         ${ROOT_SRC_DIR}/protocol/frame_demand_message.c
@@ -654,6 +656,7 @@ add_unit_test(test_broker
         ${ROOT_SRC_DIR}/protocol/admin_message.c
         ${ROOT_SRC_DIR}/protocol/frame_message.c
         ${ROOT_SRC_DIR}/protocol/hello_message.c
+        ${ROOT_SRC_DIR}/version.c
         ${ROOT_SRC_DIR}/protocol/list_message.c
         ${ROOT_SRC_DIR}/protocol/message_header.c
         ${ROOT_SRC_DIR}/protocol/open_message.c
@@ -693,6 +696,7 @@ add_unit_test(test_broker_bridges
         ${ROOT_SRC_DIR}/protocol/admin_message.c
         ${ROOT_SRC_DIR}/protocol/frame_message.c
         ${ROOT_SRC_DIR}/protocol/hello_message.c
+        ${ROOT_SRC_DIR}/version.c
         ${ROOT_SRC_DIR}/protocol/list_message.c
         ${ROOT_SRC_DIR}/protocol/message_header.c
         ${ROOT_SRC_DIR}/protocol/open_message.c
@@ -733,6 +737,7 @@ add_unit_test(test_broker_transactions
         ${ROOT_SRC_DIR}/protocol/admin_message.c
         ${ROOT_SRC_DIR}/protocol/frame_message.c
         ${ROOT_SRC_DIR}/protocol/hello_message.c
+        ${ROOT_SRC_DIR}/version.c
         ${ROOT_SRC_DIR}/protocol/list_message.c
         ${ROOT_SRC_DIR}/protocol/message_header.c
         ${ROOT_SRC_DIR}/protocol/open_message.c
@@ -773,6 +778,7 @@ add_unit_test(test_broker_frame_demand
         ${ROOT_SRC_DIR}/protocol/admin_message.c
         ${ROOT_SRC_DIR}/protocol/frame_message.c
         ${ROOT_SRC_DIR}/protocol/hello_message.c
+        ${ROOT_SRC_DIR}/version.c
         ${ROOT_SRC_DIR}/protocol/list_message.c
         ${ROOT_SRC_DIR}/protocol/message_header.c
         ${ROOT_SRC_DIR}/protocol/open_message.c
@@ -863,6 +869,7 @@ add_unit_test(test_client
         ${ROOT_SRC_DIR}/protocol/error_message.c
         ${ROOT_SRC_DIR}/protocol/frame_message.c
         ${ROOT_SRC_DIR}/protocol/hello_message.c
+        ${ROOT_SRC_DIR}/version.c
         ${ROOT_SRC_DIR}/protocol/ifconfig_message.c
         ${ROOT_SRC_DIR}/protocol/interface_name.c
         ${ROOT_SRC_DIR}/protocol/interface_status_message.c
@@ -885,6 +892,7 @@ add_unit_test(test_mirror_app
         ${ROOT_SRC_DIR}/shared/reconnect_backoff.c
         ${ROOT_SRC_DIR}/protocol/frame_message.c
         ${ROOT_SRC_DIR}/protocol/hello_message.c
+        ${ROOT_SRC_DIR}/version.c
         ${ROOT_SRC_DIR}/protocol/interface_name.c
         ${ROOT_SRC_DIR}/protocol/list_message.c
         ${ROOT_SRC_DIR}/protocol/open_message.c
@@ -943,6 +951,7 @@ add_unit_test(test_socketcand_bridge
         ${ROOT_SRC_DIR}/protocol/frame_message.c
         ${ROOT_SRC_DIR}/protocol/ifconfig_message.c
         ${ROOT_SRC_DIR}/protocol/hello_message.c
+        ${ROOT_SRC_DIR}/version.c
         ${ROOT_SRC_DIR}/protocol/interface_name.c
         ${ROOT_SRC_DIR}/protocol/list_message.c
         ${ROOT_SRC_DIR}/protocol/open_message.c

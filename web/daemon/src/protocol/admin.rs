@@ -14,6 +14,7 @@ const AGENT_NAME_SIZE: usize = 128;
 const INTERFACE_NAME_SIZE: usize = 16;
 const FINGERPRINT_SIZE: usize = 65;
 const ORIGIN_SIZE: usize = 56;
+const SOFTWARE_VERSION_SIZE: usize = 16;
 const BRIDGE_ENDPOINT_SIZE: usize = AGENT_NAME_SIZE + INTERFACE_NAME_SIZE;
 const BRIDGE_FILTER_SIZE: usize = 8;
 const BRIDGE_ENTRY_SIZE: usize = 440;
@@ -142,6 +143,7 @@ pub struct PeerEntry {
     pub agent_name: String,
     pub fingerprint_hex: String,
     pub origin: String,
+    pub software_version: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -758,12 +760,12 @@ fn decode_page<T>(
     Ok(Page { entries, more })
 }
 
-/// ADMIN_PEERS_REPLY (8 + count * 272). Entry layout (entry-relative):
+/// ADMIN_PEERS_REPLY (8 + count * 288). Entry layout (entry-relative):
 /// peer_id @0, frames_forwarded @4, frames_dropped @8, role @12,
 /// transport_kind @13, agent_name[128] @16, fingerprint_hex[65] @144,
-/// uptime_seconds @209, origin[56] @213.
+/// uptime_seconds @209, origin[56] @213, software_version[16] @272.
 pub fn decode_peers_reply(buffer: &[u8]) -> Result<Page<PeerEntry>, DecodeError> {
-    decode_page(buffer, MessageType::AdminPeersReply, 272, |entry| PeerEntry {
+    decode_page(buffer, MessageType::AdminPeersReply, 288, |entry| PeerEntry {
         peer_id: read_u32(entry, 0),
         frames_forwarded: read_u32(entry, 4),
         frames_dropped: read_u32(entry, 8),
@@ -773,6 +775,7 @@ pub fn decode_peers_reply(buffer: &[u8]) -> Result<Page<PeerEntry>, DecodeError>
         agent_name: read_fixed_str(entry, 16, AGENT_NAME_SIZE),
         fingerprint_hex: read_fixed_str(entry, 144, FINGERPRINT_SIZE),
         origin: read_fixed_str(entry, 213, ORIGIN_SIZE),
+        software_version: read_fixed_str(entry, 272, SOFTWARE_VERSION_SIZE),
     })
 }
 
@@ -1078,8 +1081,8 @@ mod tests {
 
     #[test]
     fn peers_reply_decodes_entry() {
-        let mut buffer = vec![0u8; 8 + 272];
-        Header::write(&mut buffer, MessageType::AdminPeersReply, 0, (4 + 272) as u16);
+        let mut buffer = vec![0u8; 8 + 288];
+        Header::write(&mut buffer, MessageType::AdminPeersReply, 0, (4 + 288) as u16);
         buffer[4] = 1;
         let base = 8;
         buffer[base..base + 4].copy_from_slice(&0x40000001u32.to_le_bytes());
@@ -1091,6 +1094,7 @@ mod tests {
         write_fixed_str(&mut buffer, base + 144, FINGERPRINT_SIZE, "ab12cd");
         buffer[base + 209..base + 213].copy_from_slice(&90u32.to_le_bytes());
         write_fixed_str(&mut buffer, base + 213, ORIGIN_SIZE, "203.0.113.7:51000");
+        write_fixed_str(&mut buffer, base + 272, SOFTWARE_VERSION_SIZE, "0.8.1");
 
         let page = decode_peers_reply(&buffer).unwrap();
         assert_eq!(page.entries.len(), 1);
@@ -1103,6 +1107,7 @@ mod tests {
         assert_eq!(peer.agent_name, "truck42");
         assert_eq!(peer.fingerprint_hex, "ab12cd");
         assert_eq!(peer.origin, "203.0.113.7:51000");
+        assert_eq!(peer.software_version, "0.8.1");
         assert!(!page.more);
     }
 

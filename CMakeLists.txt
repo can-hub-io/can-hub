@@ -57,6 +57,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
         src/protocol/message_header.c
         src/protocol/frame_message.c
         src/protocol/hello_message.c
+        src/version.c
         src/protocol/error_message.c
         src/protocol/list_message.c
         src/protocol/open_message.c

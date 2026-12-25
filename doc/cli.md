@@ -18,7 +18,7 @@ Noun-first grammar; an omitted verb lists.
 | Command | Effect |
 |---|---|
 | `status` | hub frame and transaction counters, and peer/agent/client/interface counts |
-| `peers` | every live connection, including pre-HELLO and admin peers |
+| `peers` | every live connection with the can-hub version it runs, including pre-HELLO and admin peers |
 | `peers kick <peer-id>` | disconnect any peer (id as printed, `0x...` or decimal) |
 | `agents` | live agents with interface counts |
 | `agents show <name>` | one agent: its interfaces and consuming clients |

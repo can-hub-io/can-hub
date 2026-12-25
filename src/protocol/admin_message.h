@@ -4,14 +4,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "protocol/hello_message.h"
 #include "protocol/register_message.h"
 #include "protocol/subscribe_message.h"
 
 #define ADMIN_STATUS_REPLY_BODY_SIZE 92
 #define ADMIN_PEERS_BODY_SIZE 4
 #define ADMIN_PEERS_REPLY_FIXED_FIELDS_SIZE 4
-#define ADMIN_PEERS_REPLY_ENTRIES_MAX 15
-#define ADMIN_PEERS_REPLY_ENTRY_SIZE 272
+#define ADMIN_PEERS_REPLY_ENTRIES_MAX 14
+#define ADMIN_PEERS_REPLY_ENTRY_SIZE 288
 #define ADMIN_ORIGIN_SIZE 56
 #define ADMIN_KICK_BODY_SIZE 128
 #define ADMIN_KICK_REPLY_BODY_SIZE 4
@@ -145,6 +146,7 @@ typedef struct {
     char agent_name[REGISTER_AGENT_NAME_SIZE];
     char fingerprint_hex[ADMIN_FINGERPRINT_HEX_SIZE];
     char origin[ADMIN_ORIGIN_SIZE];
+    char software_version[HELLO_SOFTWARE_VERSION_SIZE];
 } AdminPeersReplyEntry;
 
 typedef struct {

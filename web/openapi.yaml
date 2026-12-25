@@ -1102,11 +1102,12 @@ components:
 
     Peer:
       type: object
-      required: [peerId, role, transport, agentName, origin, fingerprintHex, uptimeSeconds, framesForwarded, framesDropped]
+      required: [peerId, role, transport, softwareVersion, agentName, origin, fingerprintHex, uptimeSeconds, framesForwarded, framesDropped]
       properties:
         peerId: { type: integer, format: uint32 }
         role: { type: string, enum: [agent, client, admin, unknown] }
         transport: { type: string, enum: [unix, tcp, tls, quic, unknown] }
+        softwareVersion: { type: string, description: 'can-hub version the peer runs; empty when it does not report one' }
         agentName: { type: string }
         origin: { type: string }
         fingerprintHex: { type: string }

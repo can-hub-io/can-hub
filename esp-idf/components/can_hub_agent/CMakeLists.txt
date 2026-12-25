@@ -44,6 +44,9 @@ file(GLOB PROTOCOL_SOURCES "${ROOT}/src/protocol/*.c")
 file(GLOB AGENT_SOURCES "${ROOT}/src/agent/*.c" "${ROOT}/src/agent/domain/*.c")
 list(REMOVE_ITEM PROTOCOL_SOURCES "${ROOT}/src/protocol/admin_message.c")
 
+file(STRINGS "${ROOT}/CMakeLists.txt" CAN_HUB_PROJECT_LINE REGEX "^project\\(can_hub VERSION")
+string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" CAN_HUB_VERSION "${CAN_HUB_PROJECT_LINE}")
+
 set(THIRD_PARTY_SOURCES
     ${NGTCP2_SOURCES}
     "${CAN_HUB_NGTCP2_BACKEND}"
@@ -84,6 +87,7 @@ idf_component_register(
         ${THIRD_PARTY_SOURCES}
         ${PROTOCOL_SOURCES}
         ${AGENT_SOURCES}
+        "${ROOT}/src/version.c"
         "${ROOT}/src/platform/esp32/can_hub_agent.c"
         "${ROOT}/src/platform/esp32/clock_esp32.c"
         "${ROOT}/src/platform/esp32/host_resolver_lwip.c"
@@ -134,6 +138,7 @@ idf_component_register(
 
 target_compile_definitions(${COMPONENT_LIB}
     PRIVATE
+        CAN_HUB_VERSION="${CAN_HUB_VERSION}"
         NGTCP2_STATICLIB
         TXN_RING_BYTES=${CONFIG_CAN_HUB_TRANSACTION_WINDOW}
         QUIC_CLIENT_DATAGRAM_SLOTS=${CONFIG_CAN_HUB_DATAGRAM_SLOTS}

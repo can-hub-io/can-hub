@@ -1034,8 +1034,8 @@ static void handlePeersReply(const uint8_t *payload, uint16_t payload_length)
 
     if (!page_header_printed) {
         printf(
-            "%-12s %-8s %-6s %-24s %-22s %-8s %-10s %-8s %s\n",
-            "peer-id", "role", "via", "name", "origin", "uptime", "forwarded", "dropped", "fingerprint"
+            "%-12s %-8s %-6s %-10s %-24s %-22s %-8s %-10s %-8s %s\n",
+            "peer-id", "role", "via", "version", "name", "origin", "uptime", "forwarded", "dropped", "fingerprint"
         );
         page_header_printed = true;
     }
@@ -1044,10 +1044,11 @@ static void handlePeersReply(const uint8_t *payload, uint16_t payload_length)
 
         formatUptime(reply.entries[i].uptime_seconds, uptime, sizeof(uptime));
         printf(
-            "0x%08X   %-8s %-6s %-24s %-22s %-8s %-10u %-8u %s\n",
+            "0x%08X   %-8s %-6s %-10s %-24s %-22s %-8s %-10u %-8u %s\n",
             reply.entries[i].peer_id,
             roleName(reply.entries[i].role),
             transportName(reply.entries[i].transport_kind),
+            textOrDash(reply.entries[i].software_version),
             textOrDash(reply.entries[i].agent_name),
             textOrDash(reply.entries[i].origin),
             uptime,
