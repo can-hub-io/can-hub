@@ -192,7 +192,7 @@ mod tests {
     use std::path::PathBuf;
     use tokio::net::UnixListener;
 
-    const HELLO_SIZE: usize = 76;
+    const HELLO_SIZE: usize = 92;
     const OPEN_SIZE: usize = 12;
     const ONE_FILTER_SUBSCRIBE_SIZE: usize = 16;
 

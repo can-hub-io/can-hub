@@ -84,6 +84,8 @@ describe("hub_peer", []() {
         snprintf(peer.fingerprint_hex, IDENTITY_FINGERPRINT_HEX_SIZE, "%s", FINGERPRINT);
         snprintf(peer.origin, HUB_PEER_ORIGIN_SIZE, "%s", "203.0.113.7:51000");
 
+        snprintf(peer.software_version, HELLO_SOFTWARE_VERSION_SIZE, "%s", "0.8.1");
+
         HubPeer_FillAdminEntry(&peer, &entry, 91000000);
 
         expect(entry.peer_id).toBe((uint32_t)0x80000001);
@@ -95,6 +97,7 @@ describe("hub_peer", []() {
         expect((const char *)entry.agent_name).toBe("truck42");
         expect((const char *)entry.fingerprint_hex).toBe(FINGERPRINT);
         expect((const char *)entry.origin).toBe("203.0.113.7:51000");
+        expect((const char *)entry.software_version).toBe("0.8.1");
     });
 
     describe("displacement", []() {

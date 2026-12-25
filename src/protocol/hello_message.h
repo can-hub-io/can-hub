@@ -5,7 +5,9 @@
 #include <stdint.h>
 
 #define HELLO_NAME_SIZE 64
-#define HELLO_BODY_SIZE 72
+#define HELLO_SOFTWARE_VERSION_SIZE 16
+#define HELLO_BODY_SIZE 88
+#define HELLO_BODY_SIZE_MIN 72
 #define PROTOCOL_VERSION 0
 
 #define HELLO_CAP_RELIABLE_CHANNELS (1u << 0)
@@ -26,6 +28,7 @@ typedef struct {
     uint8_t role;
     uint32_t capabilities;
     char name[HELLO_NAME_SIZE];
+    char software_version[HELLO_SOFTWARE_VERSION_SIZE];
 } HelloMessage;
 
 size_t HelloMessage_Encode(const HelloMessage *self, uint8_t *buffer, size_t buffer_size);

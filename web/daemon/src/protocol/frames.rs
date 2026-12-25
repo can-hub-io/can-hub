@@ -3,7 +3,7 @@
 //! encoded.
 
 use super::admin::CanFilter;
-use super::{read_u32, read_u64, write_fixed_str, DecodeError, Header, MessageType, Role, HEADER_SIZE};
+use super::{read_u32, read_u64, write_fixed_str, DecodeError, Header, MessageType, Role, HEADER_SIZE, HELLO_SIZE};
 
 const HELLO_NAME_OFFSET: usize = 12;
 const HELLO_NAME_SIZE: usize = 64;
@@ -51,7 +51,7 @@ pub struct OpenAck {
     pub channel: u8,
 }
 
-pub fn encode_client_hello(name: &str) -> [u8; 76] {
+pub fn encode_client_hello(name: &str) -> [u8; HELLO_SIZE] {
     let mut out = super::encode_hello(Role::Client, 0, 0);
     write_fixed_str(&mut out, HELLO_NAME_OFFSET, HELLO_NAME_SIZE, name);
     out

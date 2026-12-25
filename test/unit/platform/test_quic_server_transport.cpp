@@ -20,7 +20,7 @@ extern "C" {
 #include "hub_transport_events_recorder.h"
 }
 
-#define STATE_DIRECTORY "/tmp/can_hub_test_quic_server_transport"
+#define STATE_DIRECTORY "/dev/shm/can_hub_test_quic_server_transport"
 #define STATE_DIRECTORY_MODE 0755
 #define NULL_DEVICE "/dev/null"
 #define PIN_STORE_PATH STATE_DIRECTORY "/known_hubs"

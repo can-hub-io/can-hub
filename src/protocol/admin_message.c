@@ -37,6 +37,7 @@
 #define PEER_ENTRY_FINGERPRINT_OFFSET 144
 #define PEER_ENTRY_UPTIME_OFFSET 209
 #define PEER_ENTRY_ORIGIN_OFFSET 213
+#define PEER_ENTRY_SOFTWARE_VERSION_OFFSET 272
 
 #define PIN_ENTRY_AGENT_NAME_OFFSET 0
 #define PIN_ENTRY_FINGERPRINT_OFFSET 128
@@ -1591,6 +1592,7 @@ static void writePeerEntry(uint8_t *destination, const AdminPeersReplyEntry *ent
     memcpy(destination + PEER_ENTRY_AGENT_NAME_OFFSET, entry->agent_name, strlen(entry->agent_name));
     memcpy(destination + PEER_ENTRY_FINGERPRINT_OFFSET, entry->fingerprint_hex, strlen(entry->fingerprint_hex));
     memcpy(destination + PEER_ENTRY_ORIGIN_OFFSET, entry->origin, strlen(entry->origin));
+    memcpy(destination + PEER_ENTRY_SOFTWARE_VERSION_OFFSET, entry->software_version, strlen(entry->software_version));
 }
 
 static void readPeerEntry(const uint8_t *source, AdminPeersReplyEntry *entry)
@@ -1607,6 +1609,8 @@ static void readPeerEntry(const uint8_t *source, AdminPeersReplyEntry *entry)
     entry->fingerprint_hex[ADMIN_FINGERPRINT_HEX_SIZE - 1] = '\0';
     memcpy(entry->origin, source + PEER_ENTRY_ORIGIN_OFFSET, ADMIN_ORIGIN_SIZE);
     entry->origin[ADMIN_ORIGIN_SIZE - 1] = '\0';
+    memcpy(entry->software_version, source + PEER_ENTRY_SOFTWARE_VERSION_OFFSET, HELLO_SOFTWARE_VERSION_SIZE);
+    entry->software_version[HELLO_SOFTWARE_VERSION_SIZE - 1] = '\0';
 }
 
 static void writePinEntry(uint8_t *destination, const AdminPinsReplyEntry *entry)

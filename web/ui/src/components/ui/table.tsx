@@ -22,9 +22,9 @@ export function Tr({ className, ...props }: HTMLAttributes<HTMLTableRowElement>)
 }
 
 export function Th({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
-  return <th className={cn('whitespace-nowrap px-4 py-2.5 font-semibold', className)} {...props} />
+  return <th className={cn('whitespace-nowrap px-3 py-2.5 font-semibold', className)} {...props} />
 }
 
 export function Td({ className, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn('whitespace-nowrap px-4 py-2.5 text-gray-700', className)} {...props} />
+  return <td className={cn('whitespace-nowrap px-3 py-2.5 text-gray-700', className)} {...props} />
 }

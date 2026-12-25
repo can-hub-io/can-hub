@@ -14,7 +14,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixListener;
 use tokio::sync::broadcast::Receiver;
 
-const HELLO_SIZE: usize = 76;
+const HELLO_SIZE: usize = 92;
 const HEADER_SIZE: usize = 4;
 const ADMIN_STATUS: u8 = 0x10;
 const ADMIN_INTERFACES: u8 = 0x20;

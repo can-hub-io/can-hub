@@ -130,7 +130,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
-    const HELLO_SIZE: usize = 76;
+    const HELLO_SIZE: usize = 92;
 
     fn bind_hub(name: &str) -> (UnixListener, PathBuf) {
         let path = std::env::temp_dir().join(format!("canhub-{name}-{}.sock", std::process::id()));

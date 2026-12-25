@@ -127,7 +127,7 @@ socket); an admin HELLO arriving over TCP or QUIC closes the connection.
 Offsets are from the start of the message (header included).
 
 ```
-HELLO (total 76)
+HELLO (total 92)
 @4   version u8
 @5   role u8 (1 agent, 2 client, 3 admin)
 @6   reserved u16
@@ -136,6 +136,9 @@ HELLO (total 76)
               transaction heartbeat — see Transactions; bit 4 frame demand —
               see FRAME_DEMAND. Unknown bits are ignored, never fatal.)
 @12  name char[64]   (optional client label; agents name themselves in REGISTER)
+@76  software_version char[16]  (can-hub version of the sender; informative.
+              A peer up to 0.8.0 sends 76 bytes, without this field: the hub
+              reads it as empty)
 
 ERROR (total 72)
 @4   code u16 (1 malformed message, 2 role rejected, 3 hub full,
@@ -406,11 +409,11 @@ ADMIN_PEERS (total 8)
 @4   offset u16        (pagination start index)
 @6   reserved u16
 
-ADMIN_PEERS_REPLY (total 8 + count * 272)
-@4   count u8          (0-15 entries in this reply)
+ADMIN_PEERS_REPLY (total 8 + count * 288)
+@4   count u8          (0-14 entries in this reply)
 @5   flags u8          (bit 0: more entries beyond offset + count)
 @6   reserved u16
-@8   entries, each 272 bytes:
+@8   entries, each 288 bytes:
      +0   peer_id u32
      +4   frames_forwarded u32      (frames the hub delivered to this peer)
      +8   frames_dropped u32        (frames dropped towards this peer, TX budget full)
@@ -422,6 +425,7 @@ ADMIN_PEERS_REPLY (total 8 + count * 272)
      +209 uptime_seconds u32        (seconds since this peer connected; unaligned)
      +213 origin char[56]           (remote ip:port; empty for local peers)
      +269 reserved u8[3]
+     +272 software_version char[16] (from HELLO; empty if not reported)
 
 ADMIN_KICK (total 132)
 @4   agent_name char[128]

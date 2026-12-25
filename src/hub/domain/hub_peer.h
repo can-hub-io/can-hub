@@ -8,6 +8,7 @@
 #include "hub/domain/egress_queue.h"
 #include "hub/ports/identity_store_port.h"
 #include "protocol/admin_message.h"
+#include "protocol/hello_message.h"
 #include "protocol/register_message.h"
 
 /*
@@ -51,6 +52,7 @@ typedef struct {
     uint32_t frames_dropped;
     char fingerprint_hex[IDENTITY_FINGERPRINT_HEX_SIZE];
     char agent_name[REGISTER_AGENT_NAME_SIZE];
+    char software_version[HELLO_SOFTWARE_VERSION_SIZE];
     char origin[HUB_PEER_ORIGIN_SIZE];
     char origin_host[HUB_PEER_ORIGIN_SIZE];
     ClientSession session;

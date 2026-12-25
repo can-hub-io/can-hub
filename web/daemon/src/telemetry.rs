@@ -390,6 +390,7 @@ mod tests {
             agent_name: "flasher".into(),
             fingerprint_hex: String::new(),
             origin: String::new(),
+            software_version: String::new(),
         }];
 
         let rows = transaction_rows(&[running(3, 10), running(0, 10)], &peers);
