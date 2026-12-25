@@ -1,7 +1,30 @@
 menu "can-hub agent example"
+    comment "A board without a network or a hub opens its setup page"
+
+    config EXAMPLE_AGENT_WIFI_SSID
+        string "Wi-Fi network" if !EXAMPLE_CONNECT_ETHERNET
+        default ""
+
+    config EXAMPLE_AGENT_WIFI_PASSWORD
+        string "Wi-Fi password" if !EXAMPLE_CONNECT_ETHERNET
+        default ""
+
+    config EXAMPLE_SETUP_PASSWORD
+        string "Password of the setup network, 8 characters or more" if !EXAMPLE_CONNECT_ETHERNET
+        default ""
+        help
+            Left empty, the network the setup page is on is open.
+
+    config EXAMPLE_SETUP_GPIO
+        int "Button that opens the setup page when held for 5 seconds, -1 for none"
+        default 28 if IDF_TARGET_ESP32C5
+        default 0
+        help
+            The BOOT button of the board by default.
+
     config EXAMPLE_HUB_HOST
         string "Hub host"
-        default "192.168.1.10"
+        default ""
 
     config EXAMPLE_HUB_PORT
         string "Hub QUIC port"
@@ -15,7 +38,9 @@ menu "can-hub agent example"
 
     config EXAMPLE_AGENT_NAME
         string "Agent name"
-        default "esp32"
+        default ""
+        help
+            Left empty, esp32- and the last digits of the MAC address.
 
     config EXAMPLE_NTP_SERVER
         string "NTP server, for the timestamps of the frames"

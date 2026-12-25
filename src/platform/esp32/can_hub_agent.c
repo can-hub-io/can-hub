@@ -20,6 +20,7 @@
 #define MICROSECONDS_PER_MILLISECOND 1000
 #define NANOSECONDS_PER_MICROSECOND 1000
 #define TICK_PERIOD_US 100000
+#define IDENTITY_COMMON_NAME "can-hub-agent"
 #define FINGERPRINT_LENGTH (TLS_IDENTITY_FINGERPRINT_HEX_SIZE - 1)
 
 static AgentApp app;
@@ -34,7 +35,7 @@ static bool started;
 
 static bool isConfigValid(const CanHubAgentConfig *config);
 static bool hasFingerprint(const CanHubAgentConfig *config);
-static bool loadIdentity(const char *agent_name);
+static bool loadIdentity(void);
 static bool openTransport(const CanHubAgentConfig *config);
 static void fillRegistration(const CanHubAgentConfig *config);
 static void waitForWork(uint32_t wait_ms);
@@ -45,7 +46,7 @@ static uint64_t boundedBy(uint64_t wait_us, uint64_t now_us, uint64_t wake_us);
 
 bool CanHubAgent_Start(const CanHubAgentConfig *config)
 {
-    if (started || !isConfigValid(config) || !loadIdentity(config->agent_name)) {
+    if (started || !isConfigValid(config) || !loadIdentity()) {
         return false;
     }
     if (!Wakeup_Open() || !TwaiAdapter_Open(config->buses, config->bus_count)) {
@@ -89,7 +90,7 @@ bool CanHubAgent_IsConnected(void)
 
 const char *CanHubAgent_Fingerprint(void)
 {
-    return fingerprint;
+    return loadIdentity() ? fingerprint : "";
 }
 
 uint32_t CanHubAgent_FramesDropped(void)
@@ -119,9 +120,12 @@ static bool hasFingerprint(const CanHubAgentConfig *config)
     return config->hub_fingerprint != NULL && config->hub_fingerprint[0] != '\0';
 }
 
-static bool loadIdentity(const char *agent_name)
+static bool loadIdentity(void)
 {
-    if (!NvsIdentity_LoadOrCreate(agent_name, &identity)) {
+    if (fingerprint[0] != '\0') {
+        return true;
+    }
+    if (!NvsIdentity_LoadOrCreate(IDENTITY_COMMON_NAME, &identity)) {
         return false;
     }
 

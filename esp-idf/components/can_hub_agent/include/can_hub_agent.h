@@ -22,8 +22,9 @@ extern "C" {
  * lowercase hex. Without one (NULL or empty), the first hub that answers is
  * trusted, kept in NVS, and the only one accepted from then on, until
  * CanHubAgent_ForgetHub is called before Start. The agent's identity is minted
- * on the first start and kept in NVS; CanHubAgent_Fingerprint gives the one to
- * authorize on the hub.
+ * the first time it is needed and kept in NVS; CanHubAgent_Fingerprint gives the
+ * one to authorize on the hub, before Start too, from the same task and with the
+ * network up, which is what feeds the chip's random generator.
  *
  * A bus starts as declared here until it is configured from the hub. That is
  * kept in NVS and used from then on, unless the declaration changes.

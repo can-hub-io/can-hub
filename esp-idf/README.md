@@ -33,24 +33,46 @@ Needs ESP-IDF 6.1.1 and a CAN transceiver. Run in `examples/agent`:
 
 ```sh
 idf.py set-target esp32s3        # or esp32c5
-idf.py menuconfig                # hub, CAN pins and bitrates: "can-hub agent example"
-                                 # Wi-Fi: "Example Connection Configuration"
+idf.py menuconfig                # CAN pins and bitrates: "can-hub agent example"
 idf.py flash monitor
 ```
 
+## Setup
+
+1. A new board opens the Wi-Fi network `can-hub-xxxxxx`. Join it with a phone or a
+   laptop: the setup page opens by itself, or at http://192.168.4.1.
+2. Choose the Wi-Fi network and give the address of the hub and a name for the agent.
+3. Save. The board restarts, connects, and its network goes away.
+
+To change them, hold the BOOT button for 5 seconds and let go. The page closes after
+10 minutes if nobody saves. A board that cannot join its Wi-Fi keeps trying and never
+opens the page by itself.
+
+The setup network is open and the page is not encrypted: while it is there, anyone
+nearby can see the Wi-Fi password being typed or set the board up first. Set a
+password for that network in menuconfig if that matters.
+
+The network, the hub and the name can also be set in menuconfig, and then the page
+only opens with the button. What the page saves is used until a firmware with other
+values is flashed.
+
+Over Ethernet ("Example Connection Configuration") there is no network to choose: the
+page is at the board's address, which it prints when it starts.
+
 Like the Linux agent, it trusts the first hub that answers and only that one from
-then on. To not depend on that first contact, set the hub's fingerprint in
-menuconfig; `can-hub --show-identity` prints it on the hub.
+then on. To not depend on that first contact, give the hub's fingerprint under
+"Advanced"; `can-hub --show-identity` prints it on the hub.
 
-A hub that lost its identity, or another hub, is refused until its fingerprint is
-set or the firmware calls `CanHubAgent_ForgetHub()`.
+A hub that lost its identity, or another hub, is refused until the setup page is
+saved again. In your firmware, that is `CanHubAgent_ForgetHub()`.
 
-The agent prints its own fingerprint when it starts. A hub that only takes known
-peers needs it: `can-hub-cli pins add <agent> <fingerprint>`.
+The setup page shows the fingerprint of the agent, which also prints it when it
+starts. A hub that only takes known peers needs it:
+`can-hub-cli pins add <agent> <fingerprint>`.
 
-The private key behind that fingerprint is stored in NVS, in the clear unless the
-firmware turns on NVS or flash encryption: whoever can read the flash can take the
-agent's identity.
+The private key behind that fingerprint and the Wi-Fi password are stored in NVS, in
+the clear unless the firmware turns on NVS or flash encryption: whoever can read the
+flash can take them.
 
 ## In your firmware
 
@@ -95,7 +117,7 @@ After a bus-off the bus restarts by itself in 100 ms; `restart-ms` changes that,
 - One agent per chip, with as many buses as the chip has CAN controllers
 - One transaction at a time for the whole agent
 - QUIC over IPv4 only
-- Hub, name and buses are fixed when the firmware is built
+- CAN pins are fixed when the firmware is built
 
 ## QEMU
 

@@ -997,6 +997,25 @@ add_unit_test(test_nvs_bus_settings
 )
 target_include_directories(test_nvs_bus_settings PRIVATE ${CMAKE_SOURCE_DIR}/mocks/esp_idf)
 
+add_unit_test(test_setup_form
+    SOURCES
+        platform/esp32/test_setup_form.cpp
+        ${ROOT_SRC_DIR}/../esp-idf/examples/agent/main/form.c
+)
+target_include_directories(test_setup_form PRIVATE ${ROOT_SRC_DIR}/../esp-idf/examples/agent/main)
+
+add_unit_test(test_setup_settings
+    SOURCES
+        platform/esp32/test_setup_settings.cpp
+        ${CMAKE_SOURCE_DIR}/mocks/esp_idf/fake_nvs.c
+        ${ROOT_SRC_DIR}/../esp-idf/examples/agent/main/form.c
+        ${ROOT_SRC_DIR}/../esp-idf/examples/agent/main/settings.c
+)
+target_include_directories(test_setup_settings PRIVATE
+    ${CMAKE_SOURCE_DIR}/mocks/esp_idf
+    ${ROOT_SRC_DIR}/../esp-idf/examples/agent/main
+)
+
 add_unit_test(test_nvs_pin_store
     SOURCES
         platform/esp32/test_nvs_pin_store.cpp
