@@ -1234,5 +1234,4 @@ This document specifies the can-hub wire protocol only. Foreign protocols are br
 
 - How two peers with different protocol versions settle on one (capability bits
   already cover optional features).
-- P2P: endpoint exchange messages between client and agent (#247).
 - Timestamp cost: u64 is the largest FRAME field. A u32 microsecond timestamp relative to a negotiated session base (wraps every ~71 min) would save 4 bytes per frame.
