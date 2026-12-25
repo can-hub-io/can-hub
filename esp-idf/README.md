@@ -27,12 +27,6 @@ nowhere else.
 Do not connect a classic controller to a bus that carries CAN FD frames: it
 takes them for errors and disturbs the bus.
 
-## Ready-made firmware
-
-[can-hub.io/esp32](https://can-hub.io/esp32/) has the example built for each chip, with
-how to flash and update it. It uses the default pins above; for others, build it as
-below. `scripts/build-esp32-firmware.sh esp32s3` makes the same files.
-
 ## Example
 
 Needs ESP-IDF 6.1.1 and a CAN transceiver. Run in `examples/agent`:
