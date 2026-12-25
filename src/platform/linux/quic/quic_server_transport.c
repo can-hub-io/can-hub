@@ -57,6 +57,13 @@ static void sendRetry(
     const struct sockaddr_storage *address,
     socklen_t address_length
 );
+static void sendReset(
+    QuicServerTransport *self,
+    const struct sockaddr_storage *address,
+    socklen_t address_length,
+    const uint8_t *packet,
+    size_t packet_size
+);
 static bool admitsHandshake(const QuicServerTransport *self, const char *origin_host);
 static uint16_t countHandshakes(const QuicServerTransport *self);
 static bool isHandshaking(const QuicServerPeer *peer);
@@ -163,7 +170,13 @@ bool QuicServerTransport_Init(
     self->local_address_length = sizeof(self->local_address);
     getsockname(self->udp_fd, (struct sockaddr *)&self->local_address, &self->local_address_length);
 
-    return true;
+    return QuicStatelessReset_Init(
+        &self->stateless_reset,
+        self->security.profile.signer.secret_key,
+        TLS_ED25519_SEED_SIZE,
+        &self->local_address,
+        self->local_address_length
+    );
 }
 
 HubTransportPort *QuicServerTransport_Port(QuicServerTransport *self)
@@ -628,7 +641,14 @@ static QuicServerPeer *openPeer(
     }
 
     makePacketPath(self, address, address_length, &path);
-    if (!QuicConnection_OpenServer(&peer->connection, &peer->session.tls_context, &path, initial_header, retried_original_dcid)) {
+    if (!QuicConnection_OpenServer(
+            &peer->connection,
+            &peer->session.tls_context,
+            &path,
+            initial_header,
+            retried_original_dcid,
+            self->stateless_reset.secret
+        )) {
         QuicServerSecurity_FreeSession(&peer->session);
         return NULL;
     }
@@ -661,6 +681,40 @@ static void sendRetry(
         packet,
         (size_t)packet_size,
         (size_t)packet_size,
+        &self->gso_unsupported
+    );
+}
+
+static void sendReset(
+    QuicServerTransport *self,
+    const struct sockaddr_storage *address,
+    socklen_t address_length,
+    const uint8_t *packet,
+    size_t packet_size
+)
+{
+    uint8_t reset[UDP_PACKET_BUFFER_SIZE];
+    size_t reset_size = QuicStatelessReset_Answer(
+        &self->stateless_reset,
+        packet,
+        packet_size,
+        Clock_MonotonicUs(),
+        reset,
+        sizeof(reset)
+    );
+
+    if (reset_size == 0) {
+        return;
+    }
+
+    LOG_DEBUG("quic: packet of an unknown connection, sent a stateless reset");
+    QuicUdpGso_Send(
+        self->udp_fd,
+        (const struct sockaddr *)address,
+        address_length,
+        reset,
+        reset_size,
+        reset_size,
         &self->gso_unsupported
     );
 }
@@ -757,6 +811,7 @@ static void dispatchPacket(
     if (peer == NULL) {
         peer = acceptPeer(self, address, address_length, packet, packet_size);
         if (peer == NULL) {
+            sendReset(self, address, address_length, packet, packet_size);
             return;
         }
     }

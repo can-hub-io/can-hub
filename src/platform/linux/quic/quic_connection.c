@@ -37,6 +37,7 @@ static void acceptRetriedAddress(
     const ngtcp2_cid *retried_original_dcid
 );
 static void randomCid(ngtcp2_cid *cid);
+static bool makeResetToken(const QuicConnection *self, const ngtcp2_cid *cid, uint8_t *token);
 static void randCallback(uint8_t *destination, size_t destination_length, const ngtcp2_rand_ctx *rand_context);
 static int getNewConnectionIdCallback(
     ngtcp2_conn *connection,
@@ -192,7 +193,8 @@ bool QuicConnection_OpenServer(
     ngtcp2_crypto_picotls_ctx *tls_context,
     const ngtcp2_path *path,
     const ngtcp2_pkt_hd *initial_header,
-    const ngtcp2_cid *retried_original_dcid
+    const ngtcp2_cid *retried_original_dcid,
+    const uint8_t *reset_secret
 )
 {
     ngtcp2_callbacks callbacks;
@@ -210,6 +212,11 @@ bool QuicConnection_OpenServer(
         acceptRetriedAddress(&settings, &params, initial_header, retried_original_dcid);
     }
     randomCid(&source_cid);
+    self->reset_secret = reset_secret;
+    if (!makeResetToken(self, &source_cid, params.stateless_reset_token)) {
+        return false;
+    }
+    params.stateless_reset_token_present = 1;
 
     result = ngtcp2_conn_server_new(
         &self->connection,
@@ -528,6 +535,16 @@ static void randomCid(ngtcp2_cid *cid)
     cid->datalen = QUIC_CONNECTION_CID_LENGTH;
 }
 
+static bool makeResetToken(const QuicConnection *self, const ngtcp2_cid *cid, uint8_t *token)
+{
+    if (self->reset_secret == NULL) {
+        ptls_minicrypto_random_bytes(token, NGTCP2_STATELESS_RESET_TOKENLEN);
+        return true;
+    }
+
+    return ngtcp2_crypto_generate_stateless_reset_token(token, self->reset_secret, QUIC_RESET_SECRET_SIZE, cid) == 0;
+}
+
 static void randCallback(uint8_t *destination, size_t destination_length, const ngtcp2_rand_ctx *rand_context)
 {
     (void)rand_context;
@@ -544,13 +561,11 @@ static int getNewConnectionIdCallback(
 )
 {
     (void)connection;
-    (void)user_data;
 
     ptls_minicrypto_random_bytes(cid->data, cid_length);
     cid->datalen = cid_length;
-    ptls_minicrypto_random_bytes(token, NGTCP2_STATELESS_RESET_TOKENLEN);
 
-    return 0;
+    return makeResetToken(user_data, cid, token) ? 0 : NGTCP2_ERR_CALLBACK_FAILURE;
 }
 
 static int handshakeCompletedCallback(ngtcp2_conn *connection, void *user_data)
