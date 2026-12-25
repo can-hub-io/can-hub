@@ -15,6 +15,7 @@ typedef struct {
 
 static Entry entries[ENTRIES_MAX];
 static uint8_t entry_count;
+static bool fails_reads;
 static bool fails_writes;
 
 static Entry *find(const char *key);
@@ -24,7 +25,13 @@ static Entry *find(const char *key);
 void FakeNvs_Erase(void)
 {
     entry_count = 0;
+    fails_reads = false;
     fails_writes = false;
+}
+
+void FakeNvs_FailReads(bool fail)
+{
+    fails_reads = fail;
 }
 
 void FakeNvs_FailWrites(bool fail)
@@ -53,7 +60,7 @@ esp_err_t nvs_get_blob(nvs_handle_t handle, const char *key, void *value, size_t
     if (entry == NULL) {
         return ESP_ERR_NVS_NOT_FOUND;
     }
-    if (*length < entry->length) {
+    if (fails_reads || *length < entry->length) {
         return ESP_FAIL;
     }
     memcpy(value, entry->value, entry->length);
@@ -84,6 +91,20 @@ esp_err_t nvs_set_blob(nvs_handle_t handle, const char *key, const void *value, 
     return ESP_OK;
 }
 
+esp_err_t nvs_erase_key(nvs_handle_t handle, const char *key)
+{
+    Entry *entry = find(key);
+
+    (void)handle;
+
+    if (entry == NULL) {
+        return ESP_ERR_NVS_NOT_FOUND;
+    }
+    *entry = entries[--entry_count];
+
+    return ESP_OK;
+}
+
 esp_err_t nvs_commit(nvs_handle_t handle)
 {
     (void)handle;
@@ -94,6 +115,11 @@ esp_err_t nvs_commit(nvs_handle_t handle)
 void nvs_close(nvs_handle_t handle)
 {
     (void)handle;
+}
+
+const char *esp_err_to_name(esp_err_t code)
+{
+    return code == ESP_OK ? "ESP_OK" : "ERROR";
 }
 
 /* ---------- private ---------- */

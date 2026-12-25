@@ -6,6 +6,7 @@
 
 #include "agent/agent_app.h"
 #include "platform/esp32/nvs_identity.h"
+#include "platform/esp32/nvs_pin_store.h"
 #include "platform/esp32/twai_adapter.h"
 #include "platform/esp32/udp_timer.h"
 #include "platform/esp32/wakeup.h"
@@ -27,10 +28,12 @@ static RegisterMessage registration;
 static CanEvents can_events;
 static TlsIdentityDer identity;
 static char fingerprint[TLS_IDENTITY_FINGERPRINT_HEX_SIZE];
+static char hub_host[PIN_STORE_KEY_MAX];
 static char hub_fingerprint[TLS_IDENTITY_FINGERPRINT_HEX_SIZE];
 static bool started;
 
 static bool isConfigValid(const CanHubAgentConfig *config);
+static bool hasFingerprint(const CanHubAgentConfig *config);
 static bool loadIdentity(const char *agent_name);
 static bool openTransport(const CanHubAgentConfig *config);
 static void fillRegistration(const CanHubAgentConfig *config);
@@ -94,16 +97,26 @@ uint32_t CanHubAgent_FramesDropped(void)
     return TwaiAdapter_FramesDropped();
 }
 
+bool CanHubAgent_ForgetHub(void)
+{
+    return NvsPinStore_Forget();
+}
+
 /* ---------- private ---------- */
 
 static bool isConfigValid(const CanHubAgentConfig *config)
 {
-    if (config->hub_fingerprint == NULL || strlen(config->hub_fingerprint) != FINGERPRINT_LENGTH) {
+    if (hasFingerprint(config) && strlen(config->hub_fingerprint) != FINGERPRINT_LENGTH) {
         LOG_ERROR("the hub fingerprint must be the SHA-256 of its certificate, in lowercase hex");
         return false;
     }
 
     return config->hub_host != NULL && config->hub_port != NULL && config->agent_name != NULL && config->buses != NULL;
+}
+
+static bool hasFingerprint(const CanHubAgentConfig *config)
+{
+    return config->hub_fingerprint != NULL && config->hub_fingerprint[0] != '\0';
 }
 
 static bool loadIdentity(const char *agent_name)
@@ -120,9 +133,15 @@ static bool openTransport(const CanHubAgentConfig *config)
     QuicClientSecurityConfig security = { 0 };
     TransportEvents events = AgentApp_TransportEvents(&app);
 
-    BoundedString_Copy(hub_fingerprint, sizeof(hub_fingerprint), config->hub_fingerprint);
+    BoundedString_Copy(hub_host, sizeof(hub_host), config->hub_host);
     security.identity_der = &identity;
-    security.pinned_fingerprint = hub_fingerprint;
+    security.pin_store_path = NVS_PIN_STORE_PATH;
+    security.pin_key = hub_host;
+    security.pin_policy = kPIN_POLICY_ONE_HUB;
+    if (hasFingerprint(config)) {
+        BoundedString_Copy(hub_fingerprint, sizeof(hub_fingerprint), config->hub_fingerprint);
+        security.pinned_fingerprint = hub_fingerprint;
+    }
 
     return QuicClientTransport_Init(&transport, config->hub_host, config->hub_port, &events, &security);
 }
