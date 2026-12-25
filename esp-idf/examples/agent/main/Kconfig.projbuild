@@ -32,7 +32,10 @@ menu "can-hub agent example"
 
     config EXAMPLE_CAN_LISTEN_ONLY
         bool "Start the bus in listen-only"
-        default n
+        default y
+        help
+            The bus sends and acknowledges nothing until listen-only is turned
+            off from the hub, which the agent remembers.
 
     config EXAMPLE_CAN_DATA_BITRATE
         int "CAN FD data bitrate, 0 for classic CAN"

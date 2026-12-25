@@ -11,6 +11,7 @@
 #include <freertos/queue.h>
 #include <soc/soc_caps.h>
 
+#include "platform/esp32/nvs_bus_settings.h"
 #include "platform/esp32/twai_settings.h"
 #include "platform/esp32/wakeup.h"
 #include "platform/linux/clock/clock.h"
@@ -54,6 +55,8 @@ typedef struct {
     atomic_uint_least32_t echoes_queued;
     int32_t tx_gpio;
     int32_t rx_gpio;
+    char name[REGISTER_INTERFACE_NAME_SIZE];
+    InterfaceSettings firmware_settings;
     InterfaceSettings settings;
     atomic_uint_least8_t can_state;
     atomic_uint_least32_t bus_offs;
@@ -69,6 +72,8 @@ static uint8_t open_count;
 
 static bool openBus(Bus *bus, const CanHubAgentBus *settings, char *detail);
 static void requestInitialSettings(const CanHubAgentBus *settings, InterfaceSettings *requested);
+static bool startRemembered(Bus *bus);
+static void remember(const Bus *bus);
 static bool startNode(Bus *bus, const InterfaceSettings *settings);
 static void stopNode(Bus *bus);
 static uint32_t reachableBitrate(uint32_t bitrate);
@@ -188,22 +193,22 @@ static bool openBus(Bus *bus, const CanHubAgentBus *settings, char *detail)
 {
     static const InterfaceSettings unset;
     InterfaceSettings requested;
-    InterfaceSettings initial;
 
     requestInitialSettings(settings, &requested);
-    if (!TwaiSettings_Merge(&unset, &requested, CONTROLLER_SUPPORTS_FD, &initial, detail)) {
+    if (!TwaiSettings_Merge(&unset, &requested, CONTROLLER_SUPPORTS_FD, &bus->firmware_settings, detail)) {
         return false;
     }
 
+    BoundedString_Copy(bus->name, sizeof(bus->name), settings->name);
     bus->tx_gpio = settings->tx_gpio;
     bus->rx_gpio = settings->rx_gpio;
     bus->received = xQueueCreate(RX_QUEUE_DEPTH + TX_SLOTS, sizeof(FrameMessage));
-    if (bus->received == NULL || !startNode(bus, &initial)) {
-        BoundedString_Copy(detail, IFCONFIG_DETAIL_SIZE, "check its pins and bitrates");
-        return false;
+    if (bus->received != NULL && (startRemembered(bus) || startNode(bus, &bus->firmware_settings))) {
+        return true;
     }
+    BoundedString_Copy(detail, IFCONFIG_DETAIL_SIZE, "check its pins and bitrates");
 
-    return true;
+    return false;
 }
 
 static void requestInitialSettings(const CanHubAgentBus *settings, InterfaceSettings *requested)
@@ -223,6 +228,30 @@ static void requestInitialSettings(const CanHubAgentBus *settings, InterfaceSett
         requested->data_bitrate = settings->data_bitrate;
         requested->ctrlmode_mask |= INTERFACE_CTRLMODE_FD;
         requested->ctrlmode_flags |= INTERFACE_CTRLMODE_FD;
+    }
+}
+
+static bool startRemembered(Bus *bus)
+{
+    InterfaceSettings configured;
+
+    if (!NvsBusSettings_Load(bus->name, &bus->firmware_settings, &configured)) {
+        return false;
+    }
+    if (startNode(bus, &configured)) {
+        return true;
+    }
+
+    LOG_WARN("bus %s cannot run as it was configured, starting it as the firmware declares", bus->name);
+    stopNode(bus);
+
+    return false;
+}
+
+static void remember(const Bus *bus)
+{
+    if (!NvsBusSettings_Store(bus->name, &bus->firmware_settings, &bus->settings)) {
+        LOG_ERROR("could not store the settings of bus %s, they last until the next restart", bus->name);
     }
 }
 
@@ -388,6 +417,7 @@ static bool configure(void *context, uint8_t interface_index, const InterfaceSet
     previous = bus->settings;
     stopNode(bus);
     if (startNode(bus, &merged)) {
+        remember(bus);
         return true;
     }
 
