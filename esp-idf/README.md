@@ -2,8 +2,8 @@
 
 The can-hub agent as an ESP-IDF component: it exports the chip's CAN
 controllers to a hub over QUIC, with the same core, protocol and TLS stack as
-the Linux agent. Work in progress (#192): it runs in QEMU, it has not been
-tried on a board yet.
+the Linux agent. Experimental (#192): it runs in QEMU, it has not been tried on
+a board yet.
 
 | Chip | Buses | |
 |---|---|---|

@@ -18,7 +18,7 @@
 
 - [libcanhub](libcanhub.md) — the C client library (Linux and Windows).
 - [Transaction scripts](transaction-scripts.md) — describe a request/response sequence for the agent to run at its bus (`can-hub-client txn`, libcanhub, python).
-- [ESP32 agent](../esp-idf/README.md) — the agent as an ESP-IDF component, with an example firmware (work in progress).
+- [ESP32 agent](../esp-idf/README.md) — the agent as an ESP-IDF component, with an example firmware (experimental).
 - [python-can-hub](../python/README.md) — native python-can backend.
 
 ## Internals

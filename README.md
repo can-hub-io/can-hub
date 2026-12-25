@@ -43,7 +43,7 @@ to socketcand and cannelloni.
   ChaCha20-Poly1305 everywhere else.
 - **Freestanding core.** Everything outside `src/platform/` is C11 without
   POSIX, heap or syscalls — the agent core compiles for microcontrollers
-  as-is.
+  as-is. An [ESP32 agent](esp-idf/README.md) is experimental.
 
 ## Quickstart
 

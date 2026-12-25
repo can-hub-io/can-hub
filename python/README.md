@@ -203,7 +203,7 @@ agent answers with. A response on the link matches `rx_id` exactly;
 UDS itself (sessions, security access, negative response codes) is the job of
 a diagnostics library. python-can-isotp and udsoncan work over `CanHubBus` as
 over any python-can bus, but then the client segments and every frame crosses
-the network; a udsoncan connection over agent-side ISO-TP is tracked in #272.
+the network.
 
 ## Listing interfaces
 
