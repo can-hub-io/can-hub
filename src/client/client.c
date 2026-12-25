@@ -176,7 +176,8 @@ TCLIENT_SEND_RESULT Client_SendFrame(Client *self, FrameMessage *frame, uint64_t
     }
 
     if (!self->hub->send_frame(self->hub->context, frame->channel, encoded, encoded_size)) {
-        return kCLIENT_SEND_FAILED;
+        EgressShaper_Refund(&self->shaper, frameWireBits(frame));
+        return kCLIENT_SEND_NO_ROOM;
     }
 
     return kCLIENT_SEND_SENT;

@@ -28,7 +28,7 @@ static void connectResolvedHost(TcpClientTransport *self);
 static int32_t connectFirstAddress(const struct addrinfo *addresses);
 static void bindConnecting(TcpClientTransport *self, int32_t connected_fd);
 static bool connectUnix(TcpClientTransport *self, int32_t *connected_fd);
-static void dispatchMessage(void *context, const uint8_t *message, size_t size);
+static bool dispatchMessage(void *context, const uint8_t *message, size_t size);
 static void closeConnection(TcpClientTransport *self, bool notify);
 
 /* ---------- public ---------- */
@@ -340,7 +340,7 @@ static bool connectUnix(TcpClientTransport *self, int32_t *connected_fd)
     return true;
 }
 
-static void dispatchMessage(void *context, const uint8_t *message, size_t size)
+static bool dispatchMessage(void *context, const uint8_t *message, size_t size)
 {
     TcpClientTransport *self = context;
     MessageHeader header;
@@ -351,6 +351,8 @@ static void dispatchMessage(void *context, const uint8_t *message, size_t size)
     } else {
         self->events.on_control(self->events.context, message, size, Clock_MonotonicUs());
     }
+
+    return true;
 }
 
 static void closeConnection(TcpClientTransport *self, bool notify)

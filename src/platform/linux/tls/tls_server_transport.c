@@ -54,7 +54,7 @@ static bool pumpCiphertextOut(TlsServerTransport *self, TlsServerPeer *peer);
 static bool pumpCiphertextIn(TlsServerTransport *self, TlsServerPeer *peer);
 static bool feedPeer(TlsServerTransport *self, TlsServerPeer *peer, const uint8_t *data, size_t size);
 static void announcePeer(TlsServerTransport *self, TlsServerPeer *peer);
-static void dispatchMessage(void *context, const uint8_t *message, size_t size);
+static bool dispatchMessage(void *context, const uint8_t *message, size_t size);
 static void closePeer(TlsServerTransport *self, TlsServerPeer *peer, bool notify);
 static void sendPendingRecords(TlsServerPeer *peer);
 
@@ -129,6 +129,11 @@ int32_t TlsServerTransport_SlotFd(const TlsServerTransport *self, uint16_t slot)
     return self->peers[slot].fd;
 }
 
+bool TlsServerTransport_SlotStalled(const TlsServerTransport *self, uint16_t slot)
+{
+    return TlsChannel_IsStalled(&self->peers[slot].channel);
+}
+
 uint32_t TlsServerTransport_SlotPeerId(const TlsServerTransport *self, uint16_t slot)
 {
     return self->peers[slot].peer_id;
@@ -169,6 +174,22 @@ void TlsServerTransport_Uncork(TlsServerTransport *self)
     self->staged_count = 0;
 }
 
+void TlsServerTransport_RetryStalled(TlsServerTransport *self)
+{
+    uint16_t slot;
+
+    if (!self->any_stalled) {
+        return;
+    }
+
+    self->any_stalled = false;
+    for(slot=0; slot<self->slots_touched; slot++) {
+        if (TlsChannel_IsStalled(&self->peers[slot].channel)) {
+            TlsServerTransport_OnSlotReadable(self, slot);
+        }
+    }
+}
+
 void TlsServerTransport_OnAcceptReady(TlsServerTransport *self)
 {
     struct sockaddr_storage remote;
@@ -201,6 +222,9 @@ void TlsServerTransport_OnSlotReadable(TlsServerTransport *self, uint16_t slot)
     }
     if (!TlsChannel_IsBound(&peer->channel)) {
         return;
+    }
+    if (TlsChannel_IsStalled(&peer->channel)) {
+        self->any_stalled = true;
     }
     if (!pumpCiphertextOut(self, peer)) {
         closePeer(self, peer, true);
@@ -444,18 +468,24 @@ static bool pumpCiphertextOut(TlsServerTransport *self, TlsServerPeer *peer)
 
 static bool pumpCiphertextIn(TlsServerTransport *self, TlsServerPeer *peer)
 {
+    TlsServerDispatch dispatch = { self, peer };
+    MessageSink sink = { &dispatch, dispatchMessage };
     uint8_t chunk[TLS_SERVER_READ_CHUNK_SIZE];
     ssize_t bytes_received;
     uint8_t reads;
 
+    if (TlsChannel_IsStalled(&peer->channel) && !TlsChannel_RetryDrain(&peer->channel, &sink)) {
+        return false;
+    }
+
     for(reads=0; reads<TLS_SERVER_READS_PER_EVENT_MAX; reads++) {
+        if (!TlsChannel_IsBound(&peer->channel) || TlsChannel_IsStalled(&peer->channel)) {
+            return true;
+        }
         bytes_received = recv(peer->fd, chunk, sizeof(chunk), 0);
         if (bytes_received > 0) {
             if (!feedPeer(self, peer, chunk, (size_t)bytes_received)) {
                 return false;
-            }
-            if (!TlsChannel_IsBound(&peer->channel)) {
-                return true;
             }
             continue;
         }
@@ -495,7 +525,7 @@ static bool feedPeer(TlsServerTransport *self, TlsServerPeer *peer, const uint8_
     return true;
 }
 
-static void dispatchMessage(void *context, const uint8_t *message, size_t size)
+static bool dispatchMessage(void *context, const uint8_t *message, size_t size)
 {
     TlsServerDispatch *dispatch = context;
     TlsServerTransport *self = dispatch->transport;
@@ -504,16 +534,17 @@ static void dispatchMessage(void *context, const uint8_t *message, size_t size)
 
     MessageHeader_Decode(&header, message, size);
     if (header.type == kMESSAGE_TYPE_FRAME) {
-        self->events.on_peer_frame(self->events.context, peer->peer_id, message, size);
-    } else {
-        self->events.on_peer_control(
-            self->events.context,
-            peer->peer_id,
-            message,
-            size,
-            Clock_MonotonicUs()
-        );
+        return self->events.on_peer_frame(self->events.context, peer->peer_id, message, size);
     }
+    self->events.on_peer_control(
+        self->events.context,
+        peer->peer_id,
+        message,
+        size,
+        Clock_MonotonicUs()
+    );
+
+    return true;
 }
 
 static bool adoptPeer(TlsServerTransport *self, int32_t peer_fd, const struct sockaddr_storage *remote)

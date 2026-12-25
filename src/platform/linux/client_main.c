@@ -118,6 +118,8 @@ static MirrorApp mirror_app;
 static TransportEvents mirror_core_events;
 static uint32_t hub_connect_count;
 static SocketCanAdapter mirror_can_adapter;
+static FrameMessage held_can_frame;
+static bool can_frame_held;
 
 static void printUsage(FILE *stream, const char *program);
 static bool parseArguments(int argc, char **argv, char *host, char *port_text);
@@ -127,10 +129,11 @@ static int32_t runSocketcandLoop(void);
 static int32_t runAttach(const char *host, const char *port_text);
 static int32_t runAttachLoop(void);
 static bool ensureAttachVcan(void);
-static void drainCanFrames(void);
+static void drainCanFrames(EpollRegistry *poll_registry);
+static void resumeHeldCanFrame(EpollRegistry *poll_registry);
 static void corkHubTransport(void);
 static void uncorkHubTransport(void);
-static void dispatchAttachEvent(const struct epoll_event *event);
+static void dispatchAttachEvent(EpollRegistry *poll_registry, const struct epoll_event *event);
 static TransportEvents attachTransportEvents(void);
 static void attachOnConnected(void *context);
 static void attachOnDisconnected(void *context, uint64_t now_us);
@@ -391,7 +394,7 @@ static void sendFrameAndQuit(void)
         exit_code = 1;
         return;
     }
-    if (result == kCLIENT_SEND_FAILED) {
+    if (result != kCLIENT_SEND_SENT) {
         LOG_ERROR("could not send the frame");
         exit_code = 1;
         return;
@@ -1084,8 +1087,9 @@ static int32_t runAttachLoop(void)
         syncHubConnection(&poll_registry);
         event_count = EpollRegistry_Wait(&poll_registry, events, MAX_EPOLL_EVENTS, POLL_PERIOD_MS);
         for(i=0; i<event_count; i++) {
-            dispatchAttachEvent(&events[i]);
+            dispatchAttachEvent(&poll_registry, &events[i]);
         }
+        resumeHeldCanFrame(&poll_registry);
         MirrorApp_Tick(&mirror_app, Clock_MonotonicUs());
     }
 
@@ -1096,15 +1100,27 @@ static int32_t runAttachLoop(void)
     return 1;
 }
 
-static void drainCanFrames(void)
+static void drainCanFrames(EpollRegistry *poll_registry)
 {
-    FrameMessage frame;
-
     corkHubTransport();
-    while (SocketCanAdapter_ReadFrame(&mirror_can_adapter, 0, &frame)) {
-        MirrorApp_OnCanFrame(&mirror_app, &frame);
+    while (!can_frame_held && SocketCanAdapter_ReadFrame(&mirror_can_adapter, 0, &held_can_frame)) {
+        can_frame_held = !MirrorApp_OnCanFrame(&mirror_app, &held_can_frame);
     }
     uncorkHubTransport();
+    if (can_frame_held) {
+        EpollRegistry_SetStaticInterest(poll_registry, SocketCanAdapter_Fd(&mirror_can_adapter, 0), 0, ATTACH_TAG_CAN);
+    }
+}
+
+static void resumeHeldCanFrame(EpollRegistry *poll_registry)
+{
+    if (!can_frame_held || !MirrorApp_OnCanFrame(&mirror_app, &held_can_frame)) {
+        return;
+    }
+
+    can_frame_held = false;
+    EpollRegistry_SetStaticInterest(poll_registry, SocketCanAdapter_Fd(&mirror_can_adapter, 0), EPOLLIN, ATTACH_TAG_CAN);
+    drainCanFrames(poll_registry);
 }
 
 static void corkHubTransport(void)
@@ -1129,12 +1145,12 @@ static void uncorkHubTransport(void)
     }
 }
 
-static void dispatchAttachEvent(const struct epoll_event *event)
+static void dispatchAttachEvent(EpollRegistry *poll_registry, const struct epoll_event *event)
 {
     uint32_t tag = event->data.u32;
 
     if (tag == ATTACH_TAG_CAN) {
-        drainCanFrames();
+        drainCanFrames(poll_registry);
         return;
     }
     if (tag == SC_TAG_HUB_QUIC_UDP) {

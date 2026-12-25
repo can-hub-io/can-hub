@@ -33,6 +33,7 @@ typedef enum tclient_send_result_e {
     kCLIENT_SEND_RATE_LIMITED,
     kCLIENT_SEND_FAILED,
     kCLIENT_SEND_LEASED,
+    kCLIENT_SEND_NO_ROOM,
     kCLIENT_SEND_RESULT_MAX,
 } TCLIENT_SEND_RESULT;
 

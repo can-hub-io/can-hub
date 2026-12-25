@@ -60,6 +60,18 @@ describe("egress_shaper", []() {
         expect(EgressShaper_TryConsume(&shaper, 1)).toBe(false);
     });
 
+    it("gives back the credit of a frame that was not sent", []() {
+        EgressShaper shaper;
+
+        EgressShaper_Init(&shaper, 0, 1000, 1000);
+        EgressShaper_TryConsume(&shaper, 1000);
+
+        EgressShaper_Refund(&shaper, 400);
+
+        expect(EgressShaper_TryConsume(&shaper, 400)).toBe(true);
+        expect(EgressShaper_TryConsume(&shaper, 1)).toBe(false);
+    });
+
     it("reports the delay until enough credit accrues", []() {
         EgressShaper shaper;
 

@@ -45,7 +45,7 @@ typedef struct {
     TcpServerPeer *peer;
 } TcpServerDispatch;
 
-static void dispatchMessage(void *context, const uint8_t *message, size_t size);
+static bool dispatchMessage(void *context, const uint8_t *message, size_t size);
 static void closePeer(TcpServerTransport *self, TcpServerPeer *peer, bool notify);
 
 /* ---------- public ---------- */
@@ -155,6 +155,11 @@ bool TcpServerTransport_SlotWantsWritable(const TcpServerTransport *self, uint16
     return TcpChannel_HasPendingTx(&self->peers[slot].channel);
 }
 
+bool TcpServerTransport_SlotStalled(const TcpServerTransport *self, uint16_t slot)
+{
+    return TcpChannel_IsStalled(&self->peers[slot].channel);
+}
+
 uint32_t TcpServerTransport_SlotPeerId(const TcpServerTransport *self, uint16_t slot)
 {
     return self->peers[slot].peer_id;
@@ -184,6 +189,22 @@ void TcpServerTransport_Uncork(TcpServerTransport *self)
         }
     }
     self->staged_count = 0;
+}
+
+void TcpServerTransport_RetryStalled(TcpServerTransport *self)
+{
+    uint16_t slot;
+
+    if (!self->any_stalled) {
+        return;
+    }
+
+    self->any_stalled = false;
+    for(slot=0; slot<self->slots_touched; slot++) {
+        if (TcpChannel_IsStalled(&self->peers[slot].channel)) {
+            TcpServerTransport_OnSlotReadable(self, slot);
+        }
+    }
 }
 
 void TcpServerTransport_OnAcceptReady(TcpServerTransport *self)
@@ -243,6 +264,10 @@ void TcpServerTransport_OnSlotReadable(TcpServerTransport *self, uint16_t slot)
 
     if (!TcpChannel_Receive(&peer->channel, &sink)) {
         closePeer(self, peer, true);
+        return;
+    }
+    if (TcpChannel_IsStalled(&peer->channel)) {
+        self->any_stalled = true;
     }
 }
 
@@ -431,7 +456,7 @@ static TcpServerPeer *findFreeSlot(TcpServerTransport *self)
     return NULL;
 }
 
-static void dispatchMessage(void *context, const uint8_t *message, size_t size)
+static bool dispatchMessage(void *context, const uint8_t *message, size_t size)
 {
     TcpServerDispatch *dispatch = context;
     TcpServerTransport *self = dispatch->transport;
@@ -440,16 +465,17 @@ static void dispatchMessage(void *context, const uint8_t *message, size_t size)
 
     MessageHeader_Decode(&header, message, size);
     if (header.type == kMESSAGE_TYPE_FRAME) {
-        self->events.on_peer_frame(self->events.context, peer->peer_id, message, size);
-    } else {
-        self->events.on_peer_control(
-            self->events.context,
-            peer->peer_id,
-            message,
-            size,
-            Clock_MonotonicUs()
-        );
+        return self->events.on_peer_frame(self->events.context, peer->peer_id, message, size);
     }
+    self->events.on_peer_control(
+        self->events.context,
+        peer->peer_id,
+        message,
+        size,
+        Clock_MonotonicUs()
+    );
+
+    return true;
 }
 
 static void closePeer(TcpServerTransport *self, TcpServerPeer *peer, bool notify)

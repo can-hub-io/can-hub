@@ -113,6 +113,7 @@ static void syncTlsSlotRegistrations(void);
 static void dispatchEvent(const struct epoll_event *event);
 static void corkTransports(void);
 static void uncorkTransports(void);
+static void retryStalledStreams(void);
 static void dispatchStreamSlotEvent(const struct epoll_event *event);
 static bool wantsIdentity(int argc, char **argv);
 static int32_t showIdentity(int argc, char **argv);
@@ -176,6 +177,7 @@ int main(int argc, char **argv)
 
         corkTransports();
         HubApp_Tick(&app, Clock_MonotonicUs());
+        retryStalledStreams();
         uncorkTransports();
         if (tls_enabled) {
             TlsServerTransport_Tick(&tls_transport, Clock_MonotonicUs());
@@ -630,11 +632,11 @@ static void syncStreamSlotRegistrations(TcpServerTransport *transport, uint16_t 
     uint16_t slot;
 
     for(slot=0; slot<TcpServerTransport_SlotsTouched(transport); slot++) {
-        current_fd = TcpServerTransport_SlotFd(transport, slot);
-        wanted_mask = EPOLLIN;
+        wanted_mask = TcpServerTransport_SlotStalled(transport, slot) ? 0 : EPOLLIN;
         if (TcpServerTransport_SlotWantsWritable(transport, slot)) {
             wanted_mask |= EPOLLOUT;
         }
+        current_fd = wanted_mask != 0 ? TcpServerTransport_SlotFd(transport, slot) : EPOLL_REGISTRY_NO_SOCKET;
 
         occupant = TcpServerTransport_SlotPeerId(transport, slot);
         EpollRegistry_SyncOccupiedSlot(&poll_registry, slot_offset + slot, occupant, current_fd, wanted_mask, slot_offset + slot);
@@ -649,11 +651,11 @@ static void syncTlsSlotRegistrations(void)
     uint16_t slot;
 
     for(slot=0; slot<TlsServerTransport_SlotsTouched(&tls_transport); slot++) {
-        current_fd = TlsServerTransport_SlotFd(&tls_transport, slot);
-        wanted_mask = EPOLLIN;
+        wanted_mask = TlsServerTransport_SlotStalled(&tls_transport, slot) ? 0 : EPOLLIN;
         if (TlsServerTransport_SlotWantsWritable(&tls_transport, slot)) {
             wanted_mask |= EPOLLOUT;
         }
+        current_fd = wanted_mask != 0 ? TlsServerTransport_SlotFd(&tls_transport, slot) : EPOLL_REGISTRY_NO_SOCKET;
 
         occupant = TlsServerTransport_SlotPeerId(&tls_transport, slot);
         EpollRegistry_SyncOccupiedSlot(&poll_registry, TLS_SLOT_OFFSET + slot, occupant, current_fd, wanted_mask, TLS_SLOT_OFFSET + slot);
@@ -724,6 +726,19 @@ static void uncorkTransports(void)
     }
     if (unix_enabled) {
         TcpServerTransport_Uncork(&unix_transport);
+    }
+}
+
+static void retryStalledStreams(void)
+{
+    if (tls_enabled) {
+        TlsServerTransport_RetryStalled(&tls_transport);
+    }
+    if (tcp_enabled) {
+        TcpServerTransport_RetryStalled(&tcp_transport);
+    }
+    if (unix_enabled) {
+        TcpServerTransport_RetryStalled(&unix_transport);
     }
 }
 

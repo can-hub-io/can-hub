@@ -58,7 +58,7 @@ void MirrorApp_SetName(MirrorApp *self, const char *name);
 void MirrorApp_SetReliable(MirrorApp *self, bool reliable);
 TransportEvents MirrorApp_TransportEvents(MirrorApp *self);
 void MirrorApp_Tick(MirrorApp *self, uint64_t now_us);
-void MirrorApp_OnCanFrame(MirrorApp *self, const FrameMessage *frame);
+bool MirrorApp_OnCanFrame(MirrorApp *self, const FrameMessage *frame);
 uint8_t MirrorApp_State(const MirrorApp *self);
 bool MirrorApp_CanWrite(const MirrorApp *self);
 uint32_t MirrorApp_PendingReconnectDelayMs(const MirrorApp *self);

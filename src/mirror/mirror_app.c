@@ -82,22 +82,28 @@ void MirrorApp_Tick(MirrorApp *self, uint64_t now_us)
     }
 }
 
-void MirrorApp_OnCanFrame(MirrorApp *self, const FrameMessage *frame)
+/* False when a reliable channel has no room: offer the same frame again later. */
+bool MirrorApp_OnCanFrame(MirrorApp *self, const FrameMessage *frame)
 {
     FrameMessage outgoing = *frame;
     uint8_t encoded[CONTROL_MESSAGE_MAX_WIRE_SIZE];
     size_t encoded_size;
+    bool sent;
 
     if (self->state != kMIRROR_PUMPING || !self->can_write) {
-        return;
+        return true;
     }
 
     outgoing.channel = self->channel;
     outgoing.route_flags = 0;
     encoded_size = FrameMessage_Encode(&outgoing, encoded, sizeof(encoded));
-    if (encoded_size > 0) {
-        self->hub->send_frame(self->hub->context, outgoing.channel, encoded, encoded_size);
+    if (encoded_size == 0) {
+        return true;
     }
+
+    sent = self->hub->send_frame(self->hub->context, outgoing.channel, encoded, encoded_size);
+
+    return sent || !self->reliable;
 }
 
 uint8_t MirrorApp_State(const MirrorApp *self)

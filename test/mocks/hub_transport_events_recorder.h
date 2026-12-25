@@ -14,6 +14,7 @@ typedef struct {
     uint32_t controls;
     uint32_t frames;
     uint32_t writable;
+    bool refuse_frames;
     uint32_t last_peer_id;
     uint32_t disconnected_peer_id;
     uint8_t last_transport;

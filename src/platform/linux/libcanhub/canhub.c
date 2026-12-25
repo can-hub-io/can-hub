@@ -418,6 +418,10 @@ int32_t canhub_send(CanHubSession *session, const CanHubFrame *frame)
         return CANHUB_ERR_LEASED;
     }
     pumpOnce(session, 0);
+    if (result == kCLIENT_SEND_NO_ROOM) {
+        setError(session, "frame not sent: the send buffer is full, retry");
+        return CANHUB_ERR_NO_ROOM;
+    }
 
     return CANHUB_OK;
 }

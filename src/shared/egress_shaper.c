@@ -67,6 +67,15 @@ bool EgressShaper_TryConsume(EgressShaper *self, uint64_t bits)
     return true;
 }
 
+/* Gives back what TryConsume took for a frame that was not sent. */
+void EgressShaper_Refund(EgressShaper *self, uint64_t bits)
+{
+    self->tokens_bits += bits;
+    if (self->tokens_bits > self->burst_bits) {
+        self->tokens_bits = self->burst_bits;
+    }
+}
+
 uint64_t EgressShaper_DelayUs(const EgressShaper *self, uint64_t bits)
 {
     uint64_t deficit;

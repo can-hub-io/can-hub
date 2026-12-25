@@ -13,6 +13,8 @@ static bool decryptAndFrame(
     const MessageSink *sink
 );
 static bool drainPlaintext(TlsChannel *self, const uint8_t *plaintext, size_t size, const MessageSink *sink);
+static bool holdPlaintext(TlsChannel *self, const uint8_t *plaintext, size_t size);
+static void releaseHeld(TlsChannel *self);
 
 /* ---------- public ---------- */
 
@@ -22,6 +24,7 @@ void TlsChannel_Reset(TlsChannel *self)
     MessageFramer_Reset(&self->framer, self->framer_buffer, sizeof(self->framer_buffer));
     TlsPeerCertificate_Reset(&self->peer);
     ptls_buffer_init(&self->ciphertext, self->ciphertext_storage, sizeof(self->ciphertext_storage));
+    ptls_buffer_init(&self->held, "", 0);
 }
 
 bool TlsChannel_Bind(TlsChannel *self, ptls_t *tls, const ptls_handshake_properties_t *properties)
@@ -43,6 +46,7 @@ void TlsChannel_Close(TlsChannel *self)
         ptls_free(self->tls);
     }
     ptls_buffer_dispose(&self->ciphertext);
+    releaseHeld(self);
 
     TlsChannel_Reset(self);
 }
@@ -93,6 +97,36 @@ bool TlsChannel_PushCiphertext(
     }
 
     return decryptAndFrame(self, data, size, consumed, sink);
+}
+
+bool TlsChannel_IsStalled(const TlsChannel *self)
+{
+    return MessageFramer_IsStalled(&self->framer);
+}
+
+bool TlsChannel_RetryDrain(TlsChannel *self, const MessageSink *sink)
+{
+    size_t taken;
+
+    for (;;) {
+        MessageFramer_Drain(&self->framer, sink);
+        if (!TlsChannel_IsBound(self) || TlsChannel_IsStalled(self)) {
+            return true;
+        }
+        if (self->held_taken == self->held.off) {
+            break;
+        }
+
+        taken = MessageFramer_Push(&self->framer, self->held.base + self->held_taken, self->held.off - self->held_taken);
+        if (taken == 0) {
+            return false;
+        }
+        self->held_taken += taken;
+    }
+
+    releaseHeld(self);
+
+    return !self->failed_while_stalled;
 }
 
 size_t TlsChannel_PendingCiphertext(const TlsChannel *self)
@@ -243,6 +277,11 @@ static bool decryptAndFrame(
     }
     ptls_buffer_dispose(&plaintext);
 
+    if (drained && failed && TlsChannel_IsStalled(self)) {
+        self->failed_while_stalled = true;
+        return true;
+    }
+
     return drained && !failed;
 }
 
@@ -252,6 +291,9 @@ static bool drainPlaintext(TlsChannel *self, const uint8_t *plaintext, size_t si
     size_t taken;
 
     while (offset < size) {
+        if (TlsChannel_IsStalled(self)) {
+            return holdPlaintext(self, plaintext + offset, size - offset);
+        }
         taken = MessageFramer_Push(&self->framer, plaintext + offset, size - offset);
         offset += taken;
         MessageFramer_Drain(&self->framer, sink);
@@ -264,4 +306,16 @@ static bool drainPlaintext(TlsChannel *self, const uint8_t *plaintext, size_t si
     }
 
     return true;
+}
+
+static bool holdPlaintext(TlsChannel *self, const uint8_t *plaintext, size_t size)
+{
+    return ptls_buffer__do_pushv(&self->held, plaintext, size) == 0;
+}
+
+static void releaseHeld(TlsChannel *self)
+{
+    ptls_buffer_dispose(&self->held);
+    ptls_buffer_init(&self->held, "", 0);
+    self->held_taken = 0;
 }

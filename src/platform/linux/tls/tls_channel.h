@@ -21,6 +21,11 @@
  * queued in and drained to the framer, and the transport that owns the fd
  * moves the bytes. picotls works the same way, which is what lets this stay
  * one file across platforms and be testable without a network.
+ *
+ * When the sink refuses a message the channel is stalled: it keeps what it has
+ * already decrypted in held, and RetryDrain offers it again. The owner stops
+ * reading its socket meanwhile. A failure behind held messages, such as the
+ * peer's close, is reported once they are delivered.
  */
 typedef enum ttls_channel_state_e {
     kTLS_CHANNEL_STATE_UNBOUND = 0,
@@ -41,6 +46,9 @@ typedef struct {
     size_t tx_used;
     ptls_buffer_t ciphertext;
     uint8_t ciphertext_storage[TLS_CHANNEL_CIPHERTEXT_SIZE];
+    ptls_buffer_t held;
+    size_t held_taken;
+    bool failed_while_stalled;
 } TlsChannel;
 
 void TlsChannel_Reset(TlsChannel *self);
@@ -56,6 +64,8 @@ bool TlsChannel_PushCiphertext(
     size_t *consumed,
     const MessageSink *sink
 );
+bool TlsChannel_IsStalled(const TlsChannel *self);
+bool TlsChannel_RetryDrain(TlsChannel *self, const MessageSink *sink);
 size_t TlsChannel_PendingCiphertext(const TlsChannel *self);
 const uint8_t *TlsChannel_Ciphertext(const TlsChannel *self);
 void TlsChannel_ConsumeCiphertext(TlsChannel *self, size_t size);

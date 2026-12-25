@@ -43,6 +43,20 @@ threads call `send()` is supported. Calls into the native session are
 serialised first come, first served, and a blocking receive gives way to a
 waiting send within about 10 ms.
 
+## Writing faster than the bus
+
+`send()` raises `CanOperationError` when the send buffer is full; with
+`timeout` it waits that many seconds for room first. On a reliable channel
+this is how a slow link or bus holds the writer back:
+
+```python
+bus = can.Bus(interface="canhub", channel="truck42/can0", reliable=True)
+bus.send(message, timeout=5.0)
+```
+
+Queued frames leave while the program calls `send()` or `recv()`, and
+`shutdown()` discards the ones still queued.
+
 ## Drop counters
 
 Two drops happen inside the library and never reach the hub, so the hub's own

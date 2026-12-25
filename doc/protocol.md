@@ -851,7 +851,9 @@ them may arrive after the first frames of the stream.
 **TCP / TLS fallback.** The fallback transports have no useful multistream: the
 whole connection is already one reliable, ordered byte stream shared by both
 planes. There the reliable flag is a no-op — the channel is already reliable, but
-with connection-wide head-of-line blocking. The HOL-isolation benefit is
+with connection-wide head-of-line blocking. A frame the agent's reliable leg has
+no room for stays on the client's connection as above, so everything the client
+sends behind it waits too. The HOL-isolation benefit is
 QUIC-only; this is the same documented fallback trade-off as the lossy plane
 losing latest-wins semantics over TCP.
 

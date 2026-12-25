@@ -43,7 +43,7 @@ static bool startChannelPair(void);
 static bool pumpUntilEstablished(bool *client_failed);
 static bool shuttle(TlsChannel *from, TlsChannel *to, const MessageSink *sink);
 static void closeChannelPair(void);
-static void captureMessage(void *context, const uint8_t *message, size_t size);
+static bool captureMessage(void *context, const uint8_t *message, size_t size);
 static bool generateDerIdentity(void);
 
 static uint8_t captured_message[256];
@@ -410,11 +410,13 @@ static void closeChannelPair(void)
     TlsChannel_Close(&client_channel);
 }
 
-static void captureMessage(void *context, const uint8_t *message, size_t size)
+static bool captureMessage(void *context, const uint8_t *message, size_t size)
 {
     (void)context;
     memcpy(captured_message, message, size);
     captured_size = size;
+
+    return true;
 }
 
 static bool generateDerIdentity(void)

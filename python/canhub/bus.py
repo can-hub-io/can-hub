@@ -17,6 +17,7 @@ from . import transaction as transactions
 DEFAULT_TIMEOUT_MS = 5000
 FINGERPRINT_HEX_LENGTH = 64
 RECEIVE_SLICE_MS = 10
+SEND_RETRY_S = 0.001
 
 
 class CanHubMessage(Message):
@@ -178,10 +179,17 @@ class CanHubBus(BusABC):
         frame.length = len(data)
         frame.payload[: len(data)] = data
 
-        with self._lock:
-            result = native.lib.canhub_send(self._session, ctypes.byref(frame))
+        deadline = time.monotonic() + (timeout or 0.0)
+        result = self._send_native(frame)
+        while result == native.ERR_NO_ROOM and time.monotonic() < deadline:
+            time.sleep(SEND_RETRY_S)
+            result = self._send_native(frame)
         if result != native.OK:
             raise CanOperationError(native.last_error(self._session))
+
+    def _send_native(self, frame: "native.CanHubFrame") -> int:
+        with self._lock:
+            return native.lib.canhub_send(self._session, ctypes.byref(frame))
 
     def configure(self, **settings) -> InterfaceSettings:
         """Reconfigure this bus's interface on its agent, all in one step.

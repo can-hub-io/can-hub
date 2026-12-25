@@ -26,6 +26,10 @@
  *
  * While corked, frames wait in their peer's backlog and Uncork sends each peer
  * its frames together. Control messages never wait.
+ *
+ * A frame the core refuses stalls its peer until RetryStalled, called once per
+ * loop turn, gets it accepted. The loop does not poll a stalled slot for
+ * reading, so the peer's own sends end up waiting.
  */
 typedef struct {
     TlsChannel channel;
@@ -46,6 +50,7 @@ typedef struct {
     uint32_t next_peer_id;
     uint16_t slots_touched;
     bool corked;
+    bool any_stalled;
     uint16_t staged_slots[TLS_SERVER_PEERS_MAX];
     uint16_t staged_count;
     SlotIndexBucket peer_id_buckets[TLS_SERVER_PEER_ID_BUCKETS];
@@ -66,10 +71,12 @@ HubTransportPort *TlsServerTransport_Port(TlsServerTransport *self);
 int32_t TlsServerTransport_ListenFd(const TlsServerTransport *self);
 int32_t TlsServerTransport_SlotFd(const TlsServerTransport *self, uint16_t slot);
 bool TlsServerTransport_SlotWantsWritable(const TlsServerTransport *self, uint16_t slot);
+bool TlsServerTransport_SlotStalled(const TlsServerTransport *self, uint16_t slot);
 uint32_t TlsServerTransport_SlotPeerId(const TlsServerTransport *self, uint16_t slot);
 uint16_t TlsServerTransport_SlotsTouched(const TlsServerTransport *self);
 void TlsServerTransport_Cork(TlsServerTransport *self);
 void TlsServerTransport_Uncork(TlsServerTransport *self);
+void TlsServerTransport_RetryStalled(TlsServerTransport *self);
 void TlsServerTransport_OnAcceptReady(TlsServerTransport *self);
 void TlsServerTransport_OnSlotReadable(TlsServerTransport *self, uint16_t slot);
 void TlsServerTransport_OnSlotWritable(TlsServerTransport *self, uint16_t slot);
